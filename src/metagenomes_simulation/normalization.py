@@ -1,5 +1,24 @@
 import pandas as pd
 import numpy as np
+from scipy.stats import entropy
+
+
+def effective_number_of_otus(otu_df):
+    """Compute the effective number of OTUs for each sample.
+
+    The effective number of OTUs is defined as the exponential of Shannon's
+    entropy.
+
+    Args:
+        otu_df (pd.DataFrame): Non-negative abundance matrix with samples as
+            rows and OTUs as columns.
+
+    Returns:
+        np.ndarray: Effective number of OTUs for each sample. Samples with
+            zero total abundance return NaN.
+    """
+
+    return np.exp(entropy(otu_df.to_numpy(), axis=1))
 
 
 def normalize_and_substitute_zeros(otu_df, delta=None):

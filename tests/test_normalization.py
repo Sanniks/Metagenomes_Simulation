@@ -11,7 +11,60 @@ from metagenomes_simulation.normalization import (
     remove_constant_otus,
     normalize_and_substitute_zeros,
     normalize_abundance_all_methods,
+    effective_number_of_otus,
 )
+
+# --------------------------------------------------------------------------------------------
+# TEST effective_number_of_otus
+# --------------------------------------------------------------------------------------------
+
+
+def test_effective_number_of_otus_uniform():
+    """This tests the effective number of OTUs for uniform abundances.
+
+    GIVEN: a dataframe containing equally abundant OTUs
+    WHEN: I compute the effective number of OTUs
+    THEN: the total number of OTUs is returned
+    """
+    otu_df = pd.DataFrame([[10, 10, 10, 10]])
+
+    result = effective_number_of_otus(otu_df)
+
+    np.testing.assert_allclose(result, [4.0])
+
+
+def test_effective_number_of_otus_single_dominant():
+    """This tests the effective number of OTUs for a single nonzero OTU.
+
+    GIVEN: a dataframe containing only one nonzero OTU
+    WHEN: I compute the effective number of OTUs
+    THEN: the effective number of OTUs is equal to one
+    """
+    otu_df = pd.DataFrame([[10, 0, 0, 0]])
+
+    result = effective_number_of_otus(otu_df)
+
+    np.testing.assert_allclose(result, [1.0])
+
+
+def test_effective_number_of_otus_scale_invariance():
+    """This tests the scale invariance of the effective number of OTUs.
+
+    GIVEN: two samples with proportional absolute abundances
+    WHEN: I compute the effective number of OTUs
+    THEN: both samples have the same effective number of OTUs
+    """
+    otu_df = pd.DataFrame(
+        [
+            [1, 2, 3],
+            [10, 20, 30],
+        ]
+    )
+
+    result = effective_number_of_otus(otu_df)
+
+    np.testing.assert_allclose(result[0], result[1])
+
 
 # --------------------------------------------------------------------------------------------
 # TEST absolute_to_relative_abundance
