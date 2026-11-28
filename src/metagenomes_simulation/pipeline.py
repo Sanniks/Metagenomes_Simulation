@@ -11,6 +11,7 @@ from metagenomes_simulation.normalization import (
 )
 from metagenomes_simulation.correlation import (
     create_correlation_matrix_all_methods,
+    create_sparcc_correlation_matrix,
 )
 from metagenomes_simulation.network import (
     create_network_from_correlation_matrix,
@@ -32,6 +33,9 @@ def simulate_metagenomes_pipeline(
     sequencing_depth,
     thresholds,
     threshold_mode,
+    sparcc_threshold,
+    sparcc_x_iter,
+    sparcc_n_iter,
     binary_network,
     community_algorithms,
     random_seed,
@@ -74,6 +78,12 @@ def simulate_metagenomes_pipeline(
         thresholds (array-like or None): Correlation thresholds used to
             construct the inferred networks. If None, default thresholds are
             used.
+        sparcc_threshold (float): Correlation exclusion threshold
+            used by SparCC.
+        sparcc_x_iter (int): Maximum number of SparCC exclusion
+            iterations for each correlation estimate.
+        sparcc_n_iter (int): Number of independent SparCC correlation
+            estimates aggregated by taking the median.
         binary_network (bool): All edges above the threshold have weigth 1
             instead of the correlation coefficient.
         community_algorithms (tuple[str, ...]): Community detection
@@ -93,10 +103,10 @@ def simulate_metagenomes_pipeline(
     # Create seeds for each random function
     seed_sequence = np.random.SeedSequence(random_seed)
     seeds = []
-    for rng in seed_sequence.spawn(3):
+    for rng in seed_sequence.spawn(4):
         seeds.append(int(rng.generate_state(1)[0]))
 
-    seed_ground_truth, seed_abundances, seed_sequencing = seeds
+    seed_ground_truth, seed_abundances, seed_sequencing, seed_sparcc = seeds
 
     # Simulate sequencing
     correlation_ground_truth, true_membership = (
@@ -138,6 +148,15 @@ def simulate_metagenomes_pipeline(
     absolute_corr = create_correlation_matrix_all_methods(otus_absolute)
     relative_corr = create_correlation_matrix_all_methods(otus_relative)
     clr_corr = create_correlation_matrix_all_methods(otus_clr)
+
+    sparcc_corr = create_sparcc_correlation_matrix(
+        otus_absolute,
+        threshold = sparcc_threshold,
+        x_iter=sparcc_x_iter,
+        n_iter=sparcc_n_iter,
+        random_seed=seed_sparcc
+    )
+    absolute_corr["SparCC"] = sparcc_corr
 
     correlations = {
         "Absolute": absolute_corr,
@@ -334,6 +353,8 @@ def simulate_metagenomes_pipeline(
         "otus_relative": otus_relative,
         "otus_clr": otus_clr,
         "correlations": correlations,
+        "sparcc_fallback_count": sparcc_corr.attrs["fallback_count"],
+        "sparcc_n_iter": sparcc_corr.attrs["n_iter"],
         "n_eff_ground_truth": n_eff_ground_truth,
         "n_eff_observed": n_eff_observed,
         "error_values": error_values,

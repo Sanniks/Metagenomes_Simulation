@@ -11,6 +11,10 @@ parameters = {
     "mean_abundance": 1.0,
     "var_abundance": 0.1,
     "sequencing_depth": 1000,
+    # SparCC parameters
+    "sparcc_threshold": 0.1,
+    "sparcc_x_iter": 20,
+    "sparcc_n_iter": 20,
     # Analysis parameters
     "thresholds": np.array([0.1, 0.3, 0.5]),
     "threshold_mode": "positive",
@@ -47,6 +51,8 @@ def test_simulate_metagenomes_pipeline_expected_keys(pipeline_result):
         "otus_relative",
         "otus_clr",
         "correlations",
+        "sparcc_fallback_count",
+        "sparcc_n_iter",
         "n_eff_ground_truth",
         "n_eff_observed",
         "error_values",
@@ -95,6 +101,42 @@ def test_simulate_metagenomes_pipeline_expected_normalizations(
     expected = {"Absolute", "Relative", "CLR"}
 
     assert set(pipeline_result["correlations"].keys()) == expected
+
+
+def test_simulate_metagenomes_pipeline_expected_methods(pipeline_result):
+    """This tests that all expected correlation methods are evaluated.
+
+    GIVEN: a valid set of simulation parameters
+    WHEN: I execute the simulation pipeline
+    THEN: all expected correlation methods are returned
+    """
+    expected = {
+        "Absolute": {"Pearson", "Spearman", "Kendall", "SparCC"},
+        "Relative": {"Pearson", "Spearman", "Kendall"},
+        "CLR": {"Pearson", "Spearman", "Kendall"},
+    }
+
+    for normalization, methods in expected.items():
+        assert set(pipeline_result["correlations"][normalization]) == methods
+
+
+def test_simulate_metagenomes_pipeline_effective_otus(pipeline_result):
+    """This tests the validity of the effective number of OTUs.
+
+    GIVEN: simulated abundances and sequencing counts
+    WHEN: I execute the simulation pipeline
+    THEN: each sample has a valid effective number of OTUs
+    """
+    n_taxa = sum(parameters["community_blocks"])
+    n_sample = parameters["n_sample"]
+
+    for key in ["n_eff_ground_truth", "n_eff_observed"]:
+        values = pipeline_result[key]
+
+        assert values.shape == (n_sample,)
+        assert np.isfinite(values).all()
+        assert np.all(values >= 1 - 1e-10)
+        assert np.all(values <= n_taxa + 1e-10)
 
 
 def test_simulate_metagenomes_pipeline_expected_thresholds(pipeline_result):
@@ -154,3 +196,25 @@ def test_simulate_metagenomes_pipeline_valid_network_metrics(pipeline_result):
 
     for metric in ["tp", "fp", "fn"]:
         assert (network_metrics[metric] >= 0).all()
+
+
+def test_simulate_metagenomes_pipeline_metrics_dimensions(pipeline_result):
+    """This tests the completeness of the comparison metrics.
+
+    GIVEN: correlation methods, thresholds and community algorithms
+    WHEN: I execute the simulation pipeline
+    THEN: metrics are returned for every expected combination
+    """
+    n_methods = 10
+    n_thresholds = len(parameters["thresholds"])
+    n_algorithms = len(parameters["community_algorithms"])
+
+    assert len(pipeline_result["error_values"]) == n_methods
+
+    assert len(pipeline_result["network_metrics"]) == (
+        n_methods * n_thresholds
+    )
+
+    assert len(pipeline_result["community_metrics"]) == (
+        n_methods * n_thresholds * n_algorithms
+    )
