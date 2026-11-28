@@ -47,6 +47,8 @@ def test_simulate_metagenomes_pipeline_expected_keys(pipeline_result):
         "otus_relative",
         "otus_clr",
         "correlations",
+        "n_eff_ground_truth",
+        "n_eff_observed",
         "error_values",
         "ground_truth_network",
         "networks",

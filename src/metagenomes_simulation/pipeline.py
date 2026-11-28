@@ -7,6 +7,7 @@ from metagenomes_simulation.generators import (
 )
 from metagenomes_simulation.normalization import (
     normalize_abundance_all_methods,
+    effective_number_of_otus,
 )
 from metagenomes_simulation.correlation import (
     create_correlation_matrix_all_methods,
@@ -77,8 +78,7 @@ def simulate_metagenomes_pipeline(
             instead of the correlation coefficient.
         community_algorithms (tuple[str, ...]): Community detection
             algorithms to evaluate. Defaults to Louvain, Leiden, Infomap,
-            and Walktrap.
-         (int): Number of processes used for correlation
+            and Walktrap. (int): Number of processes used for correlation
             estimation.
         random_seed (int or None): Random seed for reproducibility.
 
@@ -121,6 +121,13 @@ def simulate_metagenomes_pipeline(
         sequencing_depth=sequencing_depth,
         random_state=seed_sequencing,
     )
+
+    # Measure effective number of OTUs with Shannon's entropy
+    n_eff_ground_truth = effective_number_of_otus(
+        absolute_abundances_ground_truth
+    )
+
+    n_eff_observed = effective_number_of_otus(otus_absolute)
 
     # Normalize seqeuncing
     normalized = normalize_abundance_all_methods(otus_absolute)
@@ -327,6 +334,8 @@ def simulate_metagenomes_pipeline(
         "otus_relative": otus_relative,
         "otus_clr": otus_clr,
         "correlations": correlations,
+        "n_eff_ground_truth": n_eff_ground_truth,
+        "n_eff_observed": n_eff_observed,
         "error_values": error_values,
         "ground_truth_network": ground_truth_network,
         "networks": networks,
