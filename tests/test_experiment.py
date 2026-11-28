@@ -1,0 +1,249 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from metagenomes_simulation.experiment import (
+    build_experiment_grid,
+    run_simulation,
+    run_parameter_sweep,
+)
+
+parameters = {
+    "community_blocks": [5, 5],
+    "within_density": 0.5,
+    "correlation_range": (0.5, 0.9),
+    "n_sample": 50,
+    "mean_abundance": 1.0,
+    "var_abundance": 0.1,
+    "sequencing_depth": 1000,
+    "thresholds": np.array([0.1, 0.3, 0.5]),
+    "threshold_mode": "positive",
+    "binary_network": True,
+    "community_algorithms": ("louvain",),
+    "sparcc_threshold": 0.1,
+    "sparcc_x_iter": 2,
+    "sparcc_n_iter": 2,
+    "random_seed": 1234,
+}
+
+# --------------------------------------------------------------------------------------------
+# TEST build_experiment_grid
+# --------------------------------------------------------------------------------------------
+
+
+def test_build_experiment_grid_size():
+    """This tests the number of generated configurations.
+
+    GIVEN: three parameter values and four repetitions
+    WHEN: I build the experiment grid
+    THEN: twelve simulation configurations are returned
+    """
+    configurations = build_experiment_grid(
+        parameters,
+        parameter_name="n_sample",
+        parameter_values=[20, 50, 100],
+        n_iterations=4,
+    )
+
+    assert len(configurations) == 12
+
+
+def test_build_experiment_grid_parameter_values():
+    """This tests the parameter values in the experiment grid.
+
+    GIVEN: a set of sample sizes
+    WHEN: I build the experiment grid
+    THEN: every requested sample size is included
+    """
+    values = [20, 50, 100]
+
+    configurations = build_experiment_grid(
+        parameters,
+        parameter_name="n_sample",
+        parameter_values=values,
+        n_iterations=3,
+    )
+
+    for value in values:
+        sum = 0
+        for config in configurations:
+            if config["n_sample"] == value:
+                sum = sum + 1
+        assert sum == 3
+
+
+def test_build_experiment_grid_reproducibility():
+    """This tests the reproducibility of the experiment grid.
+
+    GIVEN: identical experiment parameters and starting seeds
+    WHEN: I build the experiment grid twice
+    THEN: identical configurations are generated
+    """
+    configurations_1 = build_experiment_grid(
+        parameters,
+        "n_sample",
+        [20, 50],
+        n_iterations=3,
+        starting_seed=1234,
+    )
+
+    configurations_2 = build_experiment_grid(
+        parameters,
+        "n_sample",
+        [20, 50],
+        n_iterations=3,
+        starting_seed=1234,
+    )
+
+    assert len(configurations_1) == len(configurations_2)
+
+    for config_1, config_2 in zip(configurations_1, configurations_2):
+        assert config_1.keys() == config_2.keys()
+
+        for key in config_1:
+            np.testing.assert_equal(config_1[key], config_2[key])
+
+
+def test_build_experiment_grid_invalid_parameter():
+    """This tests the handling of unknown parameters.
+
+    GIVEN: a parameter not present in the baseline configuration
+    WHEN: I build the experiment grid
+    THEN: a ValueError is raised
+    """
+    with pytest.raises(ValueError):
+        build_experiment_grid(parameters, "invalid_parameter", [10, 20])
+
+
+def test_build_experiment_grid_invalid_iterations():
+    """This tests the validation of the number of repetitions.
+
+    GIVEN: a non-positive number of repetitions
+    WHEN: I build the experiment grid
+    THEN: a ValueError is raised
+    """
+    with pytest.raises(ValueError):
+        build_experiment_grid(parameters, "n_sample", [20, 50], n_iterations=0)
+    with pytest.raises(ValueError):
+        build_experiment_grid(
+            parameters, "n_sample", [20, 50], n_iterations=-1
+        )
+
+
+# --------------------------------------------------------------------------------------------
+# TEST run_simulation
+# --------------------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def simulation_result():
+    return run_simulation(parameters)
+
+
+def test_run_simulation_expected_keys(simulation_result):
+    """This tests the structure of the simulation results.
+
+    GIVEN: a valid simulation configuration
+    WHEN: I execute a simulation
+    THEN: all expected results are returned
+    """
+    expected_keys = {
+        "parameters",
+        "error_values",
+        "network_metrics",
+        "community_metrics",
+        "simulation_metrics",
+    }
+
+    assert set(simulation_result) == expected_keys
+
+
+def test_run_simulation_metrics(simulation_result):
+    """This tests the returned metrics.
+
+    GIVEN: a completed simulation
+    WHEN: I retrieve the metrics
+    THEN: non-empty dataframes are returned
+    """
+    for key in [
+        "error_values",
+        "network_metrics",
+        "community_metrics",
+    ]:
+        assert isinstance(simulation_result[key], pd.DataFrame)
+        assert not simulation_result[key].empty
+
+
+def test_run_simulation_summary_metrics(simulation_result):
+    """This tests the summary statistics of a simulation.
+
+    GIVEN: a completed simulation
+    WHEN: I retrieve the summary metrics
+    THEN: valid effective diversity and fallback values are returned
+    """
+    tol = 1e-10
+    metrics = simulation_result["simulation_metrics"]
+    n_taxa = sum(parameters["community_blocks"])
+
+    for key in ["n_eff_ground_truth_mean", "n_eff_observed_mean"]:
+        assert 1 - tol <= metrics[key] <= n_taxa + tol
+
+    for key in ["n_eff_ground_truth_std", "n_eff_observed_std"]:
+        assert np.isfinite(metrics[key])
+        assert metrics[key] >= 0
+
+    assert metrics["sparcc_n_iter"] == parameters["sparcc_n_iter"]
+
+    assert 0 <= metrics["sparcc_fallback_count"] <= metrics["sparcc_n_iter"]
+
+
+# --------------------------------------------------------------------------------------------
+# TEST run_parameter_sweep
+# --------------------------------------------------------------------------------------------
+
+
+def test_run_parameter_sweep():
+    """This tests the parallel execution of a parameter sweep.
+
+    GIVEN: two parameter values and two repetitions
+    WHEN: I execute a parallel parameter sweep
+    THEN: all four simulation results are returned
+    """
+    values = [20, 30]
+
+    results = run_parameter_sweep(
+        baseline_parameters=parameters,
+        parameter_name="n_sample",
+        parameter_values=values,
+        n_iterations=2,
+        starting_seed=1234,
+        num_processes=2,
+    )
+
+    assert len(results) == 4
+
+    for value in values:
+        sum = 0
+        for result in results:
+            if result["parameters"]["n_sample"] == value:
+                sum = sum + 1
+        assert sum == 2
+
+    expected = build_experiment_grid(
+        parameters,
+        "n_sample",
+        [20, 30],
+        n_iterations=2,
+        starting_seed=1234,
+    )
+
+    for config in expected:
+        expected_pairs = (config["n_sample"], config["random_seed"])
+
+    for result in results:
+        observed_pairs = (
+            result["parameters"]["n_sample"],
+            result["parameters"]["random_seed"],
+        )
+
+    assert observed_pairs == expected_pairs
