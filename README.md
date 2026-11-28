@@ -61,7 +61,7 @@ Python 3.10 or later is required.
   - Pearson
   - Spearman
   - Kendall
-  - SparCC (To be implemented)
+  - SparCC
 
 - Correlation threshold
 
@@ -141,7 +141,7 @@ pytest
 Measure test coverage:
 
 ```bash
-pytest --cov=metagenomes_simulation --cov-report=term-missing
+pytest --cov=metagenomes_simulation --cov-report=term-missing --cov-report=html
 ```
 
 Continuous integration is configured through GitHub Actions,
@@ -159,3 +159,6 @@ See [LICENCE.txt](LICENCE.txt) for details.
 - Zhou, W., Sailani, M.R., Contrepois, K. et al. Longitudinal multi-omics of host–microbe dynamics in prediabetes. Nature 569, 663–671 (2019). <https://doi.org/10.1038/s41586-019-1236-x>
 
 - Becsei Á, Fuschi A, Otani S, Kant R, Weinstein I, Alba P, Stéger J, Visontai D, Brinch C, de Graaf M, Schapendonk CME, Battisti A, De Cesare A, Oliveri C, Troja F, Sironen T, Vapalahti O, Pasquali F, Bányai K, Makó M, Pollner P, Merlotti A, Koopmans M, Csabai I, Remondini D, Aarestrup FM, Munk P. Time-series sewage metagenomics distinguishes seasonal, human-derived and environmental microbial communities potentially allowing source-attributed surveillance. Nat Commun. 2024 Aug 30;15(1):7551. doi: 10.1038/s41467-024-51957-8. Erratum in: Nat Commun. 2024 Oct 17;15(1):8953. doi: 10.1038/s41467-024-53282-6. PMID: 39215001; PMCID: PMC11364805.
+
+- Friedman J, Alm EJ (2012) Inferring Correlation Networks from Genomic Survey Data. PLoS Comput Biol 8(9): e1002687. doi:10.1371/
+journal.pcbi.1002687

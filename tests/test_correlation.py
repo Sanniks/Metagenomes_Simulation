@@ -8,7 +8,245 @@ import pandas.testing as pdt
 from metagenomes_simulation.correlation import (
     create_correlation_matrix,
     create_correlation_matrix_all_methods,
+    create_sparcc_correlation_matrix,
 )
+
+# --------------------------------------------------------------------------------------------
+# TEST create_sparcc_correlation_matrix
+# --------------------------------------------------------------------------------------------
+
+
+def test_sparcc_shape():
+    """This tests the shape of the SparCC correlation matrix.
+
+    GIVEN: a dataframe containing sequencing counts
+    WHEN: I compute the SparCC correlation matrix
+    THEN: a square matrix with one row and column per OTU is returned
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [0, 5, 3],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 9, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+    result = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    assert result.shape == (5, 5)
+
+
+def test_sparcc_labels():
+    """This tests the preservation of OTU labels.
+
+    GIVEN: a dataframe containing labelled OTUs
+    WHEN: I compute the SparCC correlation matrix
+    THEN: the original OTU labels are preserved
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [0, 5, 3],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 9, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+    result = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    pd.testing.assert_index_equal(result.index, otu_df.columns)
+    pd.testing.assert_index_equal(result.columns, otu_df.columns)
+
+
+def test_sparcc_symmetry():
+    """This tests the symmetry of the SparCC correlation matrix.
+
+    GIVEN: a dataframe containing sequencing counts
+    WHEN: I compute the SparCC correlation matrix
+    THEN: the resulting matrix is symmetric
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [0, 5, 3],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 9, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+    result = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    np.testing.assert_allclose(result, result.T)
+
+
+def test_sparcc_diagonal():
+    """This tests the diagonal of the SparCC correlation matrix.
+
+    GIVEN: a dataframe containing sequencing counts
+    WHEN: I compute the SparCC correlation matrix
+    THEN: all diagonal elements are equal to one
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [0, 5, 3],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 9, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+    result = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    np.testing.assert_allclose(np.diag(result), 1.0)
+
+
+def test_sparcc_correlation_range():
+    """This tests the validity of SparCC correlation coefficients.
+
+    GIVEN: a dataframe containing sequencing counts
+    WHEN: I compute the SparCC correlation matrix
+    THEN: all coefficients are finite and between minus one and one
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [0, 5, 3],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 9, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+    result = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    values = result.to_numpy()
+
+    assert np.isfinite(values).all()
+    assert np.all(np.abs(values) <= 1 + 1e-3)
+
+
+def test_sparcc_reproducibility():
+    """This tests the reproducibility of SparCC correlation estimates.
+
+    GIVEN: a dataframe containing sequencing counts and a fixed seed
+    WHEN: I compute the SparCC correlation matrix twice
+    THEN: identical correlation matrices are returned
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [0, 5, 3],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 9, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+    result_1 = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    result_2 = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    pd.testing.assert_frame_equal(result_1, result_2)
+
+
+def test_sparcc_constant_otus():
+    """This tests the removal of constant OTUs.
+
+    GIVEN: a dataframe containing a constant OTU
+    WHEN: I compute the SparCC correlation matrix
+    THEN: the constant OTU is excluded from the resulting matrix
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [5, 5, 5],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 9, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+
+    result = create_sparcc_correlation_matrix(otu_df, random_seed=1234)
+
+    assert "OTU2" not in result.columns
+    assert "OTU2" not in result.index
+    assert result.shape == (4, 4)
+
+
+def test_sparcc_insufficient_otus():
+    """This tests SparCC with an insufficient number of OTUs.
+
+    GIVEN: a dataframe containing fewer than four OTUs
+    WHEN: I compute the SparCC correlation matrix
+    THEN: a ValueError is raised
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [5, 5, 5],
+            "OTU3": [2, 4, 4],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+
+    with pytest.raises(ValueError):
+        create_sparcc_correlation_matrix(otu_df.iloc[:, :3])
+
+
+def test_sparcc_invalid_counts():
+    """This tests SparCC with invalid sequencing counts.
+
+    GIVEN: a dataframe containing negative sequencing counts
+    WHEN: I compute the SparCC correlation matrix
+    THEN: a ValueError is raised
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [5, 5, 5],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, -1, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+    with pytest.raises(ValueError):
+        create_sparcc_correlation_matrix(otu_df)
+
+
+def test_sparcc_fallback_count():
+    """This tests the tracking of SparCC fallbacks to CLR.
+
+    GIVEN: a dataframe for which SparCC produces invalid correlations
+    WHEN: I compute the SparCC correlation matrix
+    THEN: at least one fallback to CLR is recorded
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU1": [10, 2, 0],
+            "OTU2": [5, 5, 5],
+            "OTU3": [2, 4, 4],
+            "OTU4": [4, 3, 21],
+            "OTU5": [7, 9, 2],
+        },
+        index=["69-001-1010", "69-001-1011", "69-074-6012"],
+    )
+
+    result = create_sparcc_correlation_matrix(
+        otu_df,
+        n_iter=20,
+        random_seed=1234,
+    )
+
+    assert 0 < result.attrs["fallback_count"] <= 20
+    assert result.attrs["n_iter"] == 20
+
 
 # --------------------------------------------------------------------------------------------
 # TEST create_correlation_matrix

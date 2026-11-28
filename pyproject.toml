@@ -6,7 +6,7 @@ authors = [
 ]
 description = 'Simulation and statistical analysis of metagenomic microbial data to investigate correlation biases'
 readme = 'README.md'
-requires-python = '>=3.10'
+requires-python = '>=3.12'
 license = {text = 'MIT'}
 keywords = [
   'statistics',
@@ -42,8 +42,8 @@ dependencies = [
   'pynetcor',
   'pathos',
   'igraph',
-  'leidenalg',
   'argcomplete',
+  'sparcc @ git+https://github.com/dlegor/SparCC.git@aab88a30a4b9c7e2201ad303e6c09bd60bd54c42',
   'gudhi',
   'tqdm',
 ]
