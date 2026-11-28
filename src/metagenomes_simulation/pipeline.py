@@ -78,10 +78,10 @@ def simulate_metagenomes_pipeline(
         thresholds (array-like or None): Correlation thresholds used to
             construct the inferred networks. If None, default thresholds are
             used.
-        sparcc_threshold (float): Correlation exclusion threshold
-            used by SparCC.
-        sparcc_x_iter (int): Maximum number of SparCC exclusion
-            iterations for each correlation estimate.
+        sparcc_threshold (float): Correlation exclusion threshold used by
+            SparCC.
+        sparcc_x_iter (int): Maximum number of SparCC exclusion iterations
+            for each correlation estimate.
         sparcc_n_iter (int): Number of independent SparCC correlation
             estimates aggregated by taking the median.
         binary_network (bool): All edges above the threshold have weigth 1
@@ -151,10 +151,10 @@ def simulate_metagenomes_pipeline(
 
     sparcc_corr = create_sparcc_correlation_matrix(
         otus_absolute,
-        threshold = sparcc_threshold,
+        threshold=sparcc_threshold,
         x_iter=sparcc_x_iter,
         n_iter=sparcc_n_iter,
-        random_seed=seed_sparcc
+        random_seed=seed_sparcc,
     )
     absolute_corr["SparCC"] = sparcc_corr
 
