@@ -243,9 +243,7 @@ def test_run_parameter_sweep_without_concatenate():
     observed_pairs = []
 
     for config in expected:
-        expected_pairs.append(
-            (config["n_sample"], config["random_seed"])
-        )
+        expected_pairs.append((config["n_sample"], config["random_seed"]))
 
     for result in results:
         observed_pairs.append(

@@ -1250,6 +1250,7 @@ def test_generate_gaussian_noise_keep_index_and_column_preserved():
 # TEST create_latent_factor_correlation
 # --------------------------------------------------------------------------------------------
 
+
 def test_create_latent_factor_correlation_matrix_shape():
     """This tests that the correlation matrix has the correct shape.
 
@@ -1264,7 +1265,8 @@ def test_create_latent_factor_correlation_matrix_shape():
 
     assert corr_matrix.shape == (12, 12)
     assert membership.shape == (12,)
-    
+
+
 def test_create_latent_factor_correlation_is_symmetric():
     """This tests that the correlation matrix is symmetric.
 
@@ -1277,10 +1279,8 @@ def test_create_latent_factor_correlation_is_symmetric():
         random_seed=1234,
     )
 
-    np.testing.assert_allclose(
-        corr_matrix,
-        corr_matrix.T
-    )
+    np.testing.assert_allclose(corr_matrix, corr_matrix.T)
+
 
 def test_create_latent_factor_correlation_has_unit_diagonal():
     """This tests that every taxon is perfectly correlated with itself.
@@ -1294,11 +1294,9 @@ def test_create_latent_factor_correlation_has_unit_diagonal():
         random_seed=12,
     )
 
-    np.testing.assert_allclose(
-        np.diag(corr_matrix),
-        np.ones(12)
-    )
-    
+    np.testing.assert_allclose(np.diag(corr_matrix), np.ones(12))
+
+
 @given(
     community_blocks=st.lists(
         st.integers(min_value=1, max_value=20),
@@ -1344,7 +1342,8 @@ def test_create_latent_factor_correlation_positive_definite(
     eigenvalues = np.linalg.eigvalsh(corr_matrix)
 
     assert np.all(eigenvalues > 0)
-    
+
+
 def test_create_latent_factor_correlation_bounds():
     """This tests that the correlation values are within valid bounds.
 
@@ -1378,6 +1377,7 @@ def test_create_latent_factor_correlation_correct_membership():
 
     np.testing.assert_array_equal(membership, expected)
 
+
 def test_create_latent_factor_correlation_negative_correlations():
     """This tests the generation of negative correlations.
 
@@ -1392,6 +1392,7 @@ def test_create_latent_factor_correlation_negative_correlations():
     )
 
     assert np.any(corr_matrix < 0)
+
 
 @given(
     community_blocks=st.lists(
@@ -1424,6 +1425,7 @@ def test_create_latent_factor_correlation_ensure_internal_factor(
         for j in range(i + 1, len(membership)):
             if membership[i] == membership[j]:
                 assert corr_matrix[i, j] > 0
+
 
 @pytest.mark.parametrize(
     "invalid_arguments",
