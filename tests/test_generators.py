@@ -1356,9 +1356,10 @@ def test_create_latent_factor_correlation_bounds():
         negative_fraction=0.2,
         random_seed=1,
     )
+    values = corr_matrix.to_numpy()
 
-    assert np.all(corr_matrix >= -1 - 1e-12)
-    assert np.all(corr_matrix <= 1 + 1e-12)
+    assert np.all(values >= -1 - 1e-12)
+    assert np.all(values <= 1 + 1e-12)
 
 
 def test_create_latent_factor_correlation_correct_membership():
@@ -1390,8 +1391,7 @@ def test_create_latent_factor_correlation_negative_correlations():
         negative_fraction=0.5,
         random_seed=123456,
     )
-
-    assert np.any(corr_matrix < 0)
+    assert np.any(corr_matrix.to_numpy() < 0)
 
 
 @given(
@@ -1424,7 +1424,7 @@ def test_create_latent_factor_correlation_ensure_internal_factor(
     for i in range(len(membership)):
         for j in range(i + 1, len(membership)):
             if membership[i] == membership[j]:
-                assert corr_matrix[i, j] > 0
+                assert corr_matrix.iloc[i, j] > 0
 
 
 @pytest.mark.parametrize(

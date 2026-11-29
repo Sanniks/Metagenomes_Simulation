@@ -3,13 +3,21 @@ import numpy as np
 import pytest
 
 parameters = {
-    # Production parameters
+    # Ground truth parameters
     "community_blocks": [5, 5],
-    "within_density": 0.5,
-    "correlation_range": (0.5, 0.9),
+    "n_factors": 3,
+    "within_factor_density": 0.5,
+    "between_factor_density": 0.02,
+    "between_factor_strength": 0.3,
+    "factor_strength_range": (0.5, 0.9),
+    "negative_fraction": 0.2,
+    "ensure_internal_factor": True,
+    # Abundance parameters
     "n_sample": 50,
     "mean_abundance": 1.0,
     "var_abundance": 0.1,
+    "taxa_var_abundance": 0.5,
+    # Sequencing parameters
     "sequencing_depth": 1000,
     # SparCC parameters
     "sparcc_threshold": 0.1,
