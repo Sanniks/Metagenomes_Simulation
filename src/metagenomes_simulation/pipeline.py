@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from metagenomes_simulation.generators import (
-    create_sparse_block_correlation,
+    create_latent_factor_correlation,
     simulate_absolute_abundances_ground_truth,
     simulate_sequencing,
 )
@@ -25,20 +25,26 @@ from metagenomes_simulation.communities import (
 
 def simulate_metagenomes_pipeline(
     community_blocks,
-    within_density,
-    correlation_range,
-    n_sample,
-    mean_abundance,
-    var_abundance,
-    sequencing_depth,
-    thresholds,
-    threshold_mode,
-    sparcc_threshold,
-    sparcc_x_iter,
-    sparcc_n_iter,
-    binary_network,
-    community_algorithms,
-    random_seed,
+    n_factors=5,
+    within_factor_density=0.5,
+    factor_strength_range=(0.5, 0.9),
+    between_factor_density=0.05,
+    between_factor_strength=0.4,
+    negative_fraction=0.2,
+    ensure_internal_factor=True,
+    n_sample=100,
+    mean_abundance=100,
+    var_abundance=0.1,
+    taxa_var_abundance=0.5,
+    sequencing_depth=1000,
+    thresholds=np.linspace(0.01, 0.99, 99),
+    threshold_mode="positive",
+    sparcc_threshold=0.1,
+    sparcc_x_iter=20,
+    sparcc_n_iter=20,
+    binary_network=True,
+    community_algorithms=("louvain", "leiden", "infomap", "walktrap"),
+    random_seed=None,
 ):
     """Run the complete simulated metagenomics analysis pipeline.
 
@@ -108,13 +114,17 @@ def simulate_metagenomes_pipeline(
 
     seed_ground_truth, seed_abundances, seed_sequencing, seed_sparcc = seeds
 
-    # Simulate sequencing
     correlation_ground_truth, true_membership = (
-        create_sparse_block_correlation(
-            block_sizes=community_blocks,
-            within_density=within_density,
-            correlation_range=correlation_range,
-            random_state=seed_ground_truth,
+        create_latent_factor_correlation(
+            community_blocks=community_blocks,
+            n_factors=n_factors,
+            within_factor_density=within_factor_density,
+            between_factor_density=between_factor_density,
+            between_factor_strength=between_factor_strength,
+            factor_strength_range=factor_strength_range,
+            negative_fraction=negative_fraction,
+            ensure_internal_factor=ensure_internal_factor,
+            random_seed=seed_ground_truth,
         )
     )
     absolute_abundances_ground_truth = (
@@ -123,6 +133,7 @@ def simulate_metagenomes_pipeline(
             n_sample=n_sample,
             mean_abundance=mean_abundance,
             var_abundance=var_abundance,
+            taxa_var_abundance=taxa_var_abundance,
             random_state=seed_abundances,
         )
     )
@@ -202,7 +213,7 @@ def simulate_metagenomes_pipeline(
         threshold=1e-10,
         remove_isolated=False,
         binary_network=binary_network,
-        threshold_mode="absolute",
+        threshold_mode=threshold_mode,
     )
 
     # Create networks with different thresholds

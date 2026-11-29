@@ -5,6 +5,8 @@ from itertools import product
 from pathos.multiprocessing import ProcessingPool as Pool
 from tqdm.auto import tqdm
 
+import multiprocess
+multiprocess.set_start_method("spawn", force=True)
 
 def build_experiment_grid(
     baseline_parameters,
