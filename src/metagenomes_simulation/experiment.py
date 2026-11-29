@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 
 from itertools import product
 from pathos.multiprocessing import ProcessingPool as Pool
@@ -53,6 +54,63 @@ def build_experiment_grid(
     return configurations
 
 
+def concatenate_results(results):
+    """Concatenate the results of multiple simulations.
+
+    Args:
+        results (list of dict): List of simulation results containing
+            error values, network metrics, community metrics, and
+            simulation metrics.
+
+    Returns:
+        dict: Dictionary containing the four concatenated DataFrames.
+    """
+    error_values = []
+    network_metrics = []
+    community_metrics = []
+    simulation_metrics = []
+
+    for simulation_id, result in enumerate(results):
+
+        seed = result["parameters"]["random_seed"]
+
+        error_values.append(
+            result["error_values"].assign(
+                simulation_id=simulation_id,
+                random_seed=seed,
+            )
+        )
+
+        network_metrics.append(
+            result["network_metrics"].assign(
+                simulation_id=simulation_id,
+                random_seed=seed,
+            )
+        )
+
+        community_metrics.append(
+            result["community_metrics"].assign(
+                simulation_id=simulation_id,
+                random_seed=seed,
+            )
+        )
+
+        simulation_metrics.append(
+            {
+                "simulation_id": simulation_id,
+                **result["parameters"],
+                **result["simulation_metrics"],
+            }
+        )
+
+    return {
+        "error_values": pd.concat(error_values, ignore_index=True),
+        "network_metrics": pd.concat(network_metrics, ignore_index=True),
+        "community_metrics": pd.concat(community_metrics, ignore_index=True),
+        "simulation_metrics": pd.DataFrame(simulation_metrics),
+    }
+
+
 def run_simulation(parameters):
     """Execute a simulation and collect its scientific metrics.
 
@@ -90,6 +148,7 @@ def run_parameter_sweep(
     n_iterations=10,
     starting_seed=1234,
     num_processes=4,
+    concatenate=True,
 ):
     """Run a parameter sweep using parallel simulations.
 
@@ -123,5 +182,8 @@ def run_parameter_sweep(
                 unit="sim",
             )
         )
+
+    if concatenate:
+        return concatenate_results(results)
 
     return results

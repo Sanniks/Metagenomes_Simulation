@@ -6,6 +6,7 @@ from metagenomes_simulation.experiment import (
     build_experiment_grid,
     run_simulation,
     run_parameter_sweep,
+    concatenate_results,
 )
 
 parameters = {
@@ -202,7 +203,7 @@ def test_run_simulation_summary_metrics(simulation_result):
 # --------------------------------------------------------------------------------------------
 
 
-def test_run_parameter_sweep():
+def test_run_parameter_sweep_without_concatenate():
     """This tests the parallel execution of a parameter sweep.
 
     GIVEN: two parameter values and two repetitions
@@ -218,6 +219,7 @@ def test_run_parameter_sweep():
         n_iterations=2,
         starting_seed=1234,
         num_processes=2,
+        concatenate=False,
     )
 
     assert len(results) == 4
@@ -237,13 +239,140 @@ def test_run_parameter_sweep():
         starting_seed=1234,
     )
 
-    for config in expected:
-        expected_pairs = (config["n_sample"], config["random_seed"])
+    expected_pairs = []
+    observed_pairs = []
 
-    for result in results:
-        observed_pairs = (
-            result["parameters"]["n_sample"],
-            result["parameters"]["random_seed"],
+    for config in expected:
+        expected_pairs.append(
+            (config["n_sample"], config["random_seed"])
         )
 
-    assert observed_pairs == expected_pairs
+    for result in results:
+        observed_pairs.append(
+            (
+                result["parameters"]["n_sample"],
+                result["parameters"]["random_seed"],
+            )
+        )
+
+    assert sorted(observed_pairs) == sorted(expected_pairs)
+
+
+def test_run_parameter_sweep_with_concatenate():
+    """This tests the parallel execution of a parameter sweep.
+
+    GIVEN: two parameter values and two repetitions
+    WHEN: I execute a parallel parameter sweep
+    THEN: all four simulation results are returned
+    """
+    values = [20, 30]
+
+    results = run_parameter_sweep(
+        baseline_parameters=parameters,
+        parameter_name="n_sample",
+        parameter_values=values,
+        n_iterations=2,
+        starting_seed=1234,
+        num_processes=2,
+    )
+
+    simulation_metrics = results["simulation_metrics"]
+
+    assert len(simulation_metrics) == 4
+
+    for value in values:
+        count = 0
+
+        for n_sample in simulation_metrics["n_sample"]:
+            if n_sample == value:
+                count += 1
+
+        assert count == 2
+
+
+# --------------------------------------------------------------------------------------------
+# TEST concatenate_results
+# --------------------------------------------------------------------------------------------
+
+
+def test_concatenate_results_work_correctly():
+    """This tests that simulation results are concatenated correctly.
+
+    GIVEN: the results of two simulations with different parameters
+    WHEN: I concatenate the results
+    THEN: each dataframe contains the results of both simulations
+        and their corresponding identifiers
+    """
+    results = [
+        {
+            "parameters": {
+                "random_seed": 123,
+                "n_sample": 20,
+            },
+            "error_values": pd.DataFrame({"error": [0.1, 0.2]}),
+            "network_metrics": pd.DataFrame({"f1": [0.8, 0.9]}),
+            "community_metrics": pd.DataFrame({"ari": [0.6, 0.7]}),
+            "simulation_metrics": {"n_eff": 10},
+        },
+        {
+            "parameters": {
+                "random_seed": 456,
+                "n_sample": 30,
+            },
+            "error_values": pd.DataFrame({"error": [0.3, 0.4]}),
+            "network_metrics": pd.DataFrame({"f1": [0.5, 0.6]}),
+            "community_metrics": pd.DataFrame({"ari": [0.8, 0.9]}),
+            "simulation_metrics": {"n_eff": 15},
+        },
+    ]
+
+    concatenated = concatenate_results(results)
+
+    expected_error_values = pd.DataFrame(
+        {
+            "error": [0.1, 0.2, 0.3, 0.4],
+            "simulation_id": [0, 0, 1, 1],
+            "random_seed": [123, 123, 456, 456],
+        }
+    )
+
+    expected_network_metrics = pd.DataFrame(
+        {
+            "f1": [0.8, 0.9, 0.5, 0.6],
+            "simulation_id": [0, 0, 1, 1],
+            "random_seed": [123, 123, 456, 456],
+        }
+    )
+
+    expected_community_metrics = pd.DataFrame(
+        {
+            "ari": [0.6, 0.7, 0.8, 0.9],
+            "simulation_id": [0, 0, 1, 1],
+            "random_seed": [123, 123, 456, 456],
+        }
+    )
+
+    expected_simulation_metrics = pd.DataFrame(
+        {
+            "simulation_id": [0, 1],
+            "random_seed": [123, 456],
+            "n_sample": [20, 30],
+            "n_eff": [10, 15],
+        }
+    )
+
+    pd.testing.assert_frame_equal(
+        concatenated["error_values"], expected_error_values
+    )
+
+    pd.testing.assert_frame_equal(
+        concatenated["network_metrics"], expected_network_metrics
+    )
+
+    pd.testing.assert_frame_equal(
+        concatenated["community_metrics"], expected_community_metrics
+    )
+
+    pd.testing.assert_frame_equal(
+        concatenated["simulation_metrics"], expected_simulation_metrics
+    )
