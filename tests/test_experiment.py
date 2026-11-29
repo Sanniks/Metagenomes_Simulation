@@ -1,6 +1,9 @@
 import numpy as np
 import pandas as pd
 import pytest
+import multiprocess
+
+multiprocess.set_start_method("spawn", force=True)
 
 from metagenomes_simulation.experiment import (
     build_experiment_grid,
