@@ -288,6 +288,140 @@ def create_sparse_block_correlation(
     return correlation_matrix_df, correlation_memberships
 
 
+def create_latent_factor_correlation(
+    community_blocks,
+    n_factors=5,
+    within_factor_density=0.3,
+    between_factor_density=0.02,
+    between_factor_strength=0.3,
+    factor_strength_range=(0.5, 0.9),
+    negative_fraction=0.0,
+    ensure_internal_factor=True,
+    random_seed=None,
+):
+    """Generate a correlation matrix using a latent factor model.
+
+    The correlation matrix is positive definite by construction,
+    provided that the explained variance is strictly smaller than one.
+
+    Args:
+        community_blocks (list of int): Number of OTUs in each community.
+        n_factors (int, optional): Number of latent factors per community.
+            Defaults to 5.
+        within_factor_density (float, optional): Probability of assigning
+            an internal factor to an OTU. Defaults to 0.3.
+        between_factor_density (float, optional): Probability of assigning
+            an external factor to an OTU. Defaults to 0.02.
+        between_factor_strength (float, optional): Relative strength of
+            external factors compared to internal factors before
+            normalization. Defaults to 0.3.
+        factor_strength_range (tuple, optional): Range of the fraction
+            of variance explained by latent factors. Values must belong
+            to [0, 1). Defaults to (0.5, 0.9).
+        negative_fraction (float, optional): Probability of assigning
+            a negative coefficient to a latent factor. Defaults to 0.0.
+        ensure_internal_factor (bool, optional): Ensure that each OTU
+            is assigned at least one factor from its own community.
+            Defaults to True.
+        random_seed (int or None, optional): Random seed for
+            reproducibility. Defaults to None.
+
+    Returns:
+        tuple of numpy.ndarray:
+            C: Symmetric positive definite correlation matrix.
+            membership: Community index assigned to each OTU.
+    """
+    # Validate input parameters
+    if len(community_blocks) == 0:
+        raise ValueError("At least one community is required.")
+
+    if any(n <= 0 for n in community_blocks):
+        raise ValueError("Community sizes must be positive.")
+
+    if n_factors < 1:
+        raise ValueError("n_factors must be positive.")
+
+    if not 0 <= within_factor_density <= 1:
+        raise ValueError("within_factor_density must be between 0 and 1.")
+
+    if not 0 <= between_factor_density <= 1:
+        raise ValueError("between_factor_density must be between 0 and 1.")
+
+    if not 0 <= between_factor_strength <= 1:
+        raise ValueError("between_factor_strength must be between 0 and 1.")
+
+    if not 0 <= negative_fraction <= 1:
+        raise ValueError("negative_fraction must be between 0 and 1.")
+
+    if not 0 <= factor_strength_range[0] <= factor_strength_range[1] < 1:
+        raise ValueError("Invalid factor_strength_range.")
+
+    rng = np.random.default_rng(random_seed)
+
+    n_otu = sum(community_blocks)
+    n_communities = len(community_blocks)
+
+    membership = np.repeat(np.arange(n_communities), community_blocks)
+
+    L = np.zeros((n_otu, n_communities * n_factors))
+
+    for i in range(n_otu):
+
+        for community in range(n_communities):
+
+            # Select factor density and strength
+            if membership[i] == community:
+                density = within_factor_density
+                strength = 1.0
+            else:
+                density = between_factor_density
+                strength = between_factor_strength
+
+            # Assign latent factors
+            for j in range(n_factors):
+
+                if rng.random() < density:
+
+                    loading = rng.uniform(0.5, 1) * strength
+
+                    if rng.random() < negative_fraction:
+                        loading = -loading
+
+                    L[i, community * n_factors + j] = loading
+
+        # Ensure at least one factor from the assigned community
+        community = membership[i]
+
+        start = community * n_factors
+        end = start + n_factors
+
+        if ensure_internal_factor and not np.any(L[i, start:end]):
+            j = rng.integers(start, end)
+
+            loading = rng.uniform(0.5, 1)
+
+            if rng.random() < negative_fraction:
+                loading = -loading
+
+            L[i, j] = loading
+
+        # Control the explained variance
+        norm = np.linalg.norm(L[i])
+
+        if norm > 0:
+            factor_strength = rng.uniform(*factor_strength_range)
+
+            L[i] = L[i] / norm * np.sqrt(factor_strength)
+
+    # Independent variance
+    D = np.diag(1 - np.sum(L**2, axis=1))
+
+    # Correlation matrix
+    C = L @ L.T + D
+
+    return C, membership
+
+
 def simulate_absolute_abundances_ground_truth(
     correlation_matrix,
     n_sample=10,

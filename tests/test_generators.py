@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 import pandas.testing as pdt
 
+from hypothesis import given, settings
+from hypothesis import strategies as st
 import pytest
 
 from metagenomes_simulation.network import (
@@ -13,6 +15,7 @@ from metagenomes_simulation.generators import (
     create_block_correlation,
     create_sparse_correlation,
     create_sparse_block_correlation,
+    create_latent_factor_correlation,
     simulate_absolute_abundances_ground_truth,
     simulate_sequencing,
     generate_gaussian_noise,
@@ -1241,3 +1244,223 @@ def test_generate_gaussian_noise_keep_index_and_column_preserved():
 
     pdt.assert_index_equal(otu_noise.index, otu_df_raw.index)
     pdt.assert_index_equal(otu_noise.columns, otu_df_raw.columns)
+
+
+# --------------------------------------------------------------------------------------------
+# TEST create_latent_factor_correlation
+# --------------------------------------------------------------------------------------------
+
+def test_create_latent_factor_correlation_matrix_shape():
+    """This tests that the correlation matrix has the correct shape.
+
+    GIVEN: communities containing different numbers of taxa
+    WHEN: I create the latent factor correlation matrix
+    THEN: each dimension equals the sum of the community sizes
+    """
+    corr_matrix, membership = create_latent_factor_correlation(
+        community_blocks=[3, 4, 5],
+        random_seed=1234,
+    )
+
+    assert corr_matrix.shape == (12, 12)
+    assert membership.shape == (12,)
+    
+def test_create_latent_factor_correlation_is_symmetric():
+    """This tests that the correlation matrix is symmetric.
+
+    GIVEN: valid latent factor parameters
+    WHEN: I create the correlation matrix
+    THEN: the matrix is equal to its transpose
+    """
+    corr_matrix, _ = create_latent_factor_correlation(
+        community_blocks=[3, 4, 5],
+        random_seed=1234,
+    )
+
+    np.testing.assert_allclose(
+        corr_matrix,
+        corr_matrix.T
+    )
+
+def test_create_latent_factor_correlation_has_unit_diagonal():
+    """This tests that every taxon is perfectly correlated with itself.
+
+    GIVEN: valid latent factor parameters
+    WHEN: I create the correlation matrix
+    THEN: every diagonal element is equal to one
+    """
+    corr_matrix, _ = create_latent_factor_correlation(
+        community_blocks=[3, 4, 5],
+        random_seed=12,
+    )
+
+    np.testing.assert_allclose(
+        np.diag(corr_matrix),
+        np.ones(12)
+    )
+    
+@given(
+    community_blocks=st.lists(
+        st.integers(min_value=1, max_value=20),
+        min_size=1,
+        max_size=5,
+    ),
+    n_factors=st.integers(min_value=1, max_value=20),
+    within_factor_density=st.floats(min_value=0, max_value=1),
+    between_factor_density=st.floats(min_value=0, max_value=1),
+    between_factor_strength=st.floats(min_value=0, max_value=1),
+    negative_fraction=st.floats(min_value=0, max_value=1),
+    ensure_internal_factor=st.booleans(),
+    random_seed=st.integers(min_value=0, max_value=2**32 - 1),
+)
+@settings(max_examples=100)
+def test_create_latent_factor_correlation_positive_definite(
+    community_blocks,
+    n_factors,
+    within_factor_density,
+    between_factor_density,
+    between_factor_strength,
+    negative_fraction,
+    ensure_internal_factor,
+    random_seed,
+):
+    """This tests that the correlation matrix is positive definite.
+
+    GIVEN: randomly generated valid latent factor parameters
+    WHEN: I create the correlation matrix and compute its eigenvalues
+    THEN: every eigenvalue is strictly positive
+    """
+    corr_matrix, _ = create_latent_factor_correlation(
+        community_blocks=community_blocks,
+        n_factors=n_factors,
+        within_factor_density=within_factor_density,
+        between_factor_density=between_factor_density,
+        between_factor_strength=between_factor_strength,
+        negative_fraction=negative_fraction,
+        ensure_internal_factor=ensure_internal_factor,
+        random_seed=random_seed,
+    )
+
+    eigenvalues = np.linalg.eigvalsh(corr_matrix)
+
+    assert np.all(eigenvalues > 0)
+    
+def test_create_latent_factor_correlation_bounds():
+    """This tests that the correlation values are within valid bounds.
+
+    GIVEN: valid latent factor parameters
+    WHEN: I create the correlation matrix
+    THEN: all correlation values are between minus one and one
+    """
+    corr_matrix, _ = create_latent_factor_correlation(
+        community_blocks=[20, 20, 20],
+        negative_fraction=0.2,
+        random_seed=1,
+    )
+
+    assert np.all(corr_matrix >= -1 - 1e-12)
+    assert np.all(corr_matrix <= 1 + 1e-12)
+
+
+def test_create_latent_factor_correlation_correct_membership():
+    """This tests that each taxon receives its community membership.
+
+    GIVEN: communities containing different numbers of taxa
+    WHEN: I create the correlation matrix
+    THEN: each taxon is assigned to the expected community
+    """
+    _, membership = create_latent_factor_correlation(
+        community_blocks=[2, 3, 1],
+        random_seed=832,
+    )
+
+    expected = np.array([0, 0, 1, 1, 1, 2])
+
+    np.testing.assert_array_equal(membership, expected)
+
+def test_create_latent_factor_correlation_negative_correlations():
+    """This tests the generation of negative correlations.
+
+    GIVEN: a positive probability of assigning negative factors
+    WHEN: I create the correlation matrix
+    THEN: at least one negative correlation is present
+    """
+    corr_matrix, _ = create_latent_factor_correlation(
+        community_blocks=[20, 20, 20],
+        negative_fraction=0.5,
+        random_seed=123456,
+    )
+
+    assert np.any(corr_matrix < 0)
+
+@given(
+    community_blocks=st.lists(
+        st.integers(min_value=2, max_value=20),
+        min_size=1,
+        max_size=5,
+    ),
+    random_seed=st.integers(min_value=0, max_value=100),
+)
+def test_create_latent_factor_correlation_ensure_internal_factor(
+    community_blocks, random_seed
+):
+    """This tests the enforcement of internal latent factors.
+
+    GIVEN: one factor per community and both densities equal to zero
+    WHEN: I create the correlation matrix with internal factor enforcement
+    THEN: all taxa within the same community are positively correlated
+    """
+    corr_matrix, membership = create_latent_factor_correlation(
+        community_blocks=community_blocks,
+        n_factors=1,
+        within_factor_density=0.0,
+        between_factor_density=0.0,
+        ensure_internal_factor=True,
+        negative_fraction=0.0,
+        random_seed=random_seed,
+    )
+
+    for i in range(len(membership)):
+        for j in range(i + 1, len(membership)):
+            if membership[i] == membership[j]:
+                assert corr_matrix[i, j] > 0
+
+@pytest.mark.parametrize(
+    "invalid_arguments",
+    [
+        {"community_blocks": []},
+        {"community_blocks": [3, 0]},
+        {"community_blocks": [3, -1]},
+        {"n_factors": 0},
+        {"n_factors": -1},
+        {"within_factor_density": -0.1},
+        {"within_factor_density": 1.1},
+        {"between_factor_density": -0.1},
+        {"between_factor_density": 1.1},
+        {"between_factor_strength": -0.1},
+        {"between_factor_strength": 1.1},
+        {"factor_strength_range": (-0.1, 0.9)},
+        {"factor_strength_range": (0.9, 0.5)},
+        {"factor_strength_range": (0.5, 1.0)},
+        {"negative_fraction": -0.1},
+        {"negative_fraction": 1.1},
+    ],
+)
+def test_create_latent_factor_correlation_error_invalid_inputs(
+    invalid_arguments,
+):
+    """This tests that invalid input parameters raise an error.
+
+    GIVEN: invalid latent factor parameters
+    WHEN: I create the correlation matrix
+    THEN: the function raises an error
+    """
+    parameters = {
+        "community_blocks": [3, 3, 3],
+        "random_seed": 12,
+    }
+
+    parameters.update(invalid_arguments)
+
+    with pytest.raises(ValueError):
+        create_latent_factor_correlation(**parameters)
