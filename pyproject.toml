@@ -56,20 +56,12 @@ metagenomes_simulation = "metagenomes_simulation.__main__:main"
 dev = [
   'pytest>=7.0',
   'pytest-cov>=4.0',
+  'hypothesis'
   'flake8>=5.0',
   'black>=22.0',
   'sphinx>=5.0',
   'sphinx-rtd-theme>=1.0',
   'python-doc-formatter>=0.1.1',
-]
-test = [
-  'pytest>=7.0',
-  'pytest-cov>=4.0',
-  'hypothesis'
-]
-docs = [
-  'sphinx>=5.0',
-  'sphinx-rtd-theme>=1.0',
 ]
 
 [project.urls]
