@@ -418,8 +418,12 @@ def create_latent_factor_correlation(
 
     # Correlation matrix
     C = L @ L.T + D
+    # Create correlation DataFrame
+    otu_names = [f"OTU_{i + 1}" for i in range(n_otu)]
 
-    return C, membership
+    correlation_matrix_df = pd.DataFrame(C, index=otu_names, columns=otu_names)
+
+    return correlation_matrix_df, membership
 
 
 def simulate_absolute_abundances_ground_truth(
