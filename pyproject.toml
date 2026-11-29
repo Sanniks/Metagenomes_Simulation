@@ -8,7 +8,7 @@ description = 'Simulation and statistical analysis of metagenomic microbial data
 readme = 'README.md'
 requires-python = '>=3.12'
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENCE.txt"]
 keywords = [
   'statistics',
   'simulation',
