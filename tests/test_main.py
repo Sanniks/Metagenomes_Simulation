@@ -37,7 +37,7 @@ def config():
             "n_sample": [20, 30],
             "n_factors": [2, 3],
         },
-        "n_iterations": 1,
+        "n_iterations": 2,
         "starting_seed": 1234,
     }
     return config_test
@@ -61,6 +61,37 @@ def test_parse_args_defaults():
     assert args.config == "config.yaml"
     assert args.num_processes == 4
     assert args.output == "results"
+    assert args.plot is False
+    assert args.dpi == 100
+
+
+def test_parse_args_custom():
+    """Test custom command-line arguments.
+
+    GIVEN: custom command-line arguments
+    WHEN: I parse the arguments
+    THEN: the provided values are returned
+    """
+    parser = parse_args()
+    args = parser.parse_args(
+        [
+            "--config",
+            "test.yaml",
+            "--num-processes",
+            "3",
+            "-o",
+            "output_test",
+            "--plot",
+            "--dpi",
+            "20",
+        ]
+    )
+
+    assert args.config == "test.yaml"
+    assert args.num_processes == 3
+    assert args.output == "output_test"
+    assert args.plot is True
+    assert args.dpi == 20
 
 
 def test_parse_args_unknown():
@@ -129,7 +160,7 @@ def test_main(tmp_path, config):
 
     GIVEN: a valid YAML configuration and command-line arguments
     WHEN: I execute the main function
-    THEN: the experiment results are saved in the output directory
+    THEN: simulation results and figures are saved in the output directory
     """
     config_path = tmp_path / "config.yaml"
     output_path = tmp_path / "results"
@@ -147,10 +178,21 @@ def test_main(tmp_path, config):
             "1",
             "--output",
             str(output_path),
+            "--plot",
+            "--dpi",
+            "50",
         ]
     )
-
     assert output_path.is_dir()
-
     for name in config["sweep_parameters"]:
-        assert (output_path / name).is_dir()
+        topic_path = output_path / name
+
+        assert topic_path.is_dir()
+
+        paths = list(topic_path.iterdir())
+        assert len(paths) == 1
+
+        figures_path = paths[0] / "figures"
+
+        assert figures_path.is_dir()
+        assert (figures_path / "correlation" / "rmse.png").is_file()
