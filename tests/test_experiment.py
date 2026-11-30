@@ -10,6 +10,7 @@ from metagenomes_simulation.experiment import (
     run_parameter_sweep,
     run_simulation,
 )
+from metagenomes_simulation.storage import Storage
 
 parameters = {
     # Ground truth parameters
@@ -40,6 +41,19 @@ parameters = {
     # Computational parameters
     "random_seed": 1234,
 }
+
+
+@pytest.fixture
+def experiment_parameters():
+    """Provide parameters for a small simulation experiment."""
+    return {
+        "baseline_parameters": parameters,
+        "parameter_name": "n_sample",
+        "parameter_values": [20, 30],
+        "n_iterations": 2,
+        "starting_seed": 1234,
+    }
+
 
 # -----------------------------------------
 # TEST build_experiment_grid
@@ -391,3 +405,116 @@ def test_concatenate_results_work_correctly():
     pd.testing.assert_frame_equal(
         concatenated["simulation_metrics"], expected_simulation_metrics
     )
+
+
+def test_run_parameter_sweep_with_storage(tmp_path, experiment_parameters):
+    """Test the storage of individual simulation results.
+
+    GIVEN: an experiment with four simulation configurations
+    WHEN: I execute the parameter sweep with storage
+    THEN: all individual simulation results are saved
+    """
+    storage = Storage(
+        topic="test_experiment",
+        parameters=experiment_parameters,
+        root=tmp_path,
+    )
+
+    results = run_parameter_sweep(
+        **experiment_parameters,
+        num_processes=2,
+        concatenate=False,
+        storage=storage,
+    )
+
+    assert len(results) == 4
+    assert len(storage.keys()) == 4
+
+    for index, result in enumerate(results):
+        key = f"simulation_{index}"
+
+        assert storage.has(key)
+
+        saved = storage.get(key)
+
+        assert Storage._parameters_equal(
+            saved["parameters"], result["parameters"]
+        )
+
+        for metric in [
+            "error_values",
+            "network_metrics",
+            "community_metrics",
+        ]:
+            pd.testing.assert_frame_equal(saved[metric], result[metric])
+
+
+def test_run_parameter_sweep_resume(tmp_path, experiment_parameters):
+    """Test the recovery of a partially completed experiment.
+
+    GIVEN: an experiment with one completed simulation
+    WHEN: I resume the parameter sweep
+    THEN: the saved result is reused and missing results are computed
+    """
+    storage = Storage(
+        topic="test_experiment",
+        parameters=experiment_parameters,
+        root=tmp_path,
+    )
+
+    configurations = build_experiment_grid(**experiment_parameters)
+
+    # Save the first simulation
+    first_result = run_simulation(configurations[0])
+    storage.save("simulation_0", first_result)
+
+    assert len(storage.keys()) == 1
+
+    # Resume the experiment
+    results = run_parameter_sweep(
+        **experiment_parameters,
+        num_processes=2,
+        concatenate=False,
+        storage=storage,
+    )
+
+    assert len(results) == len(configurations)
+    assert len(storage.keys()) == len(configurations)
+
+    # Verify that the cached result is preserved
+    for key in [
+        "error_values",
+        "network_metrics",
+        "community_metrics",
+    ]:
+        pd.testing.assert_frame_equal(results[0][key], first_result[key])
+
+    # Verify that configuration order is preserved
+    for result, configuration in zip(results, configurations, strict=True):
+        assert Storage._parameters_equal(result["parameters"], configuration)
+
+def test_run_parameter_sweep_incompatible_storage(
+    tmp_path, experiment_parameters
+):
+    """Test the rejection of incompatible storage parameters.
+
+    GIVEN: a storage checkpoint with different experiment parameters
+    WHEN: I execute a parameter sweep using that checkpoint
+    THEN: a ValueError is raised
+    """
+    storage = Storage(
+        topic="test_experiment",
+        parameters=experiment_parameters,
+        root=tmp_path,
+    )
+
+    different_parameters = {
+        **experiment_parameters,
+        "n_iterations": 5,
+    }
+
+    with pytest.raises(ValueError, match="Storage parameters"):
+        run_parameter_sweep(
+            **different_parameters,
+            storage=storage,
+        )
