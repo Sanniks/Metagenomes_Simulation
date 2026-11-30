@@ -7,6 +7,7 @@ import argcomplete
 from metagenomes_simulation import __version__
 from metagenomes_simulation.config import load_params
 from metagenomes_simulation.experiment import run_parameter_sweep
+from metagenomes_simulation.plot import plot_experiment
 from metagenomes_simulation.storage import Storage
 
 
@@ -52,13 +53,43 @@ def parse_args():
         version=__version__,
     )
 
+    parser.add_argument(
+        "--plot",
+        action="store_true",
+        help="Generate plots after each parameter sweep.",
+    )
+
+    parser.add_argument(
+        "--dpi",
+        type=int,
+        default=100,
+        help="Resolution of the saved figures in dots per inch.",
+    )
+
     argcomplete.autocomplete(parser)
 
     return parser
 
 
-def run_sweeps(config, num_processes=4, output="results"):
-    """Execute independent parameter sweeps with checkpoint storage."""
+def run_sweeps(
+    config, num_processes=4, output="results", plot_data=False, dpi=100
+):
+    """Execute independent parameter sweeps with checkpoint storage.
+
+    Args:
+    config (dict): Experiment configuration.
+    num_processes (int): Number of parallel worker processes.
+        Defaults to 4.
+    output (str or Path): Root directory for experiment results.
+        Defaults to "results".
+    plot_data (bool): Generate and save figures after each sweep.
+        Defaults to False.
+    dpi (int): Resolution of the saved figures in dots per inch.
+        Only used when plot_data is True. Defaults to 100.
+    """
+    # Concatenate simulation results only when plotting is required
+    concatenate = plot_data
+
     for parameter_name, parameter_values in config["sweep_parameters"].items():
 
         experiment_parameters = {
@@ -76,13 +107,19 @@ def run_sweeps(config, num_processes=4, output="results"):
             root=output,
         )
 
-        run_parameter_sweep(
+        results = run_parameter_sweep(
             **experiment_parameters,
             num_processes=num_processes,
-            concatenate=False,
+            concatenate=concatenate,
             storage=storage,
         )
-
+        if plot_data:
+            plot_experiment(
+                results,
+                parameter_name,
+                storage.path / "figures",
+                dpi=dpi,
+            )
         print(f"Results saved in: {storage.path}")
 
 
@@ -97,6 +134,8 @@ def main(argv=None):
         config,
         num_processes=args.num_processes,
         output=args.output,
+        plot_data=args.plot,
+        dpi=args.dpi,
     )
 
 
