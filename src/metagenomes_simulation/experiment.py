@@ -8,6 +8,8 @@ import pandas as pd
 from pathos.multiprocessing import ProcessingPool as Pool
 from tqdm.auto import tqdm
 
+from metagenomes_simulation.storage import Storage
+
 multiprocess.set_start_method("spawn", force=True)
 
 
@@ -146,6 +148,13 @@ def run_simulation(parameters):
     }
 
 
+def _run_indexed_simulation(configuration):
+    """Execute a simulation while preserving its configuration index."""
+    index, parameters = configuration
+
+    return index, run_simulation(parameters)
+
+
 def run_parameter_sweep(
     baseline_parameters,
     parameter_name,
@@ -154,6 +163,7 @@ def run_parameter_sweep(
     starting_seed=1234,
     num_processes=4,
     concatenate=True,
+    storage=None,
 ):
     """Run a parameter sweep using parallel simulations.
 
@@ -164,14 +174,32 @@ def run_parameter_sweep(
         n_iterations (int): Number of repetitions per configuration.
         starting_seed (int): Seed used to generate simulation seeds.
         num_processes (int): Number of parallel worker processes.
-        concatenate (bool, optional): Whether to concatenate individual
-            simulation results into DataFrames. Defaults to True.
+        concatenate (bool): Concatenate individual simulation results.
+            Defaults to True.
+        storage (Storage or None): Checkpoint used to save and recover
+            individual simulation results. Must correspond to the same
+            experiment configuration. Defaults to None.
 
     Returns:
-        dict[str, pd.DataFrame] or list[dict]: Concatenated results if
-            concatenate is True, otherwise a list of individual simulation
-            results.
+        dict[str, pd.DataFrame] or list[dict]: Concatenated or individual
+            simulation results.
     """
+    if storage is not None:
+        experiment_parameters = {
+            "baseline_parameters": baseline_parameters,
+            "parameter_name": parameter_name,
+            "parameter_values": parameter_values,
+            "n_iterations": n_iterations,
+            "starting_seed": starting_seed,
+        }
+
+        if not storage._parameters_equal(
+            storage.metadata["parameters"],
+            experiment_parameters,
+        ):
+            raise ValueError(
+                "Storage parameters do not match experiment parameters."
+            )
     configurations = build_experiment_grid(
         baseline_parameters,
         parameter_name,
@@ -180,16 +208,38 @@ def run_parameter_sweep(
         starting_seed,
     )
 
-    with Pool(nodes=num_processes) as pool:
+    results = {}
+    pending = []
 
-        results = list(
-            tqdm(
-                pool.uimap(run_simulation, configurations),
+    # Recover completed simulations
+    for index, parameters in enumerate(configurations):
+
+        key = f"simulation_{index}"
+
+        if storage is not None and storage.has(key):
+            results[index] = storage.get(key)
+        else:
+            pending.append((index, parameters))
+
+    # Execute missing simulations
+    if pending:
+
+        with Pool(nodes=num_processes) as pool:
+
+            for index, result in tqdm(
+                pool.uimap(_run_indexed_simulation, pending),
                 total=len(configurations),
+                initial=len(results),
                 desc=f"Sweep: {parameter_name}",
                 unit="sim",
-            )
-        )
+            ):
+                results[index] = result
+
+                if storage is not None:
+                    storage.save(f"simulation_{index}", result)
+
+    # Restore original configuration order
+    results = [results[i] for i in range(len(configurations))]
 
     if concatenate:
         return concatenate_results(results)
