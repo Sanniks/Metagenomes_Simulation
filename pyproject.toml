@@ -58,6 +58,7 @@ dev = [
   'pytest>=7.0',
   'pytest-cov>=4.0',
   'hypothesis',
+  'ruff',
   'flake8>=5.0',
   'black>=22.0',
   'sphinx>=5.0',
@@ -105,3 +106,13 @@ extend-exclude = '''
 line_length = 76
 include = '.*\.py$'
 exclude = '(__pycache__|\.egg-info)'
+
+[tool.ruff]
+line-length = 79
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "D", "B"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

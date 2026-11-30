@@ -1,6 +1,8 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
+"""Tools for simulating and analyzing metagenomic correlation networks."""
+
 from .__version__ import __version__
 
 __author__ = ["Carlo Mattia Lovecchio"]

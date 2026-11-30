@@ -1,15 +1,17 @@
-import pytest
+"""Tests for metagenomic data preprocessing."""
+
 import pandas as pd
 import pandas.testing as pdt
+import pytest
 
 from metagenomes_simulation.raw_processing import (
     group_otu_by_subject,
     select_most_abundant_otus,
 )
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST group_otu_by_subject
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_group_otu_by_subject_correct_groups():
@@ -61,8 +63,7 @@ def test_group_otu_by_subject_correct_groups():
 
 
 def test_group_otu_by_subject_single_subject():
-    """This tests that the separation by subject function return the same
-    dataframe if it detects a single subject.
+    """Test grouping an abundance table containing a single subject.
 
     GIVEN: inputs meta_df and otu_df with single subject,
     recreated with the same structure as the raw data files
@@ -88,8 +89,7 @@ def test_group_otu_by_subject_single_subject():
 
 
 def test_group_otu_by_subject_error_same_indexings():
-    """This tests that the separation by subject function raises an error if
-    the indeces of the two input matrices don't correspond.
+    """Raise error if the indeces of the two input matrices don't correspond.
 
     GIVEN: inputs meta_df and otu_df with different indices,
     recreated with the same structure as the raw data files
@@ -113,9 +113,8 @@ def test_group_otu_by_subject_error_same_indexings():
         group_otu_by_subject(otu_df, meta_df)
 
 
-def test_group_otu_by_subject_error_missing_SubjectID_in_meta():
-    """This tests that the separation by subject function raises an error if
-    the label for the subjects in meta_df is different from "SubjectID".
+def test_group_otu_by_subject_error_missing_subjectid_in_meta():
+    """Error if label for subjects in meta_df is different from "SubjectID".
 
     GIVEN: inputs meta_df without the label "SubjectID and otu_df,
     recreated with the same structure as the raw data files
@@ -164,9 +163,9 @@ def test_group_otu_by_subject_error_different_dimensions():
         group_otu_by_subject(otu_df, meta_df)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST select_most_abundant_otus
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_select_most_abundant_otus_keeps_all_otus():

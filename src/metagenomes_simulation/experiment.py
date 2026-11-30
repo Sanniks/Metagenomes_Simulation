@@ -1,12 +1,15 @@
-import numpy as np
-import pandas as pd
+"""Configure and execute parallel simulation experiments."""
 
 from itertools import product
+
+import multiprocess
+import numpy as np
+import pandas as pd
 from pathos.multiprocessing import ProcessingPool as Pool
 from tqdm.auto import tqdm
 
-import multiprocess
 multiprocess.set_start_method("spawn", force=True)
+
 
 def build_experiment_grid(
     baseline_parameters,
@@ -27,7 +30,6 @@ def build_experiment_grid(
     Returns:
         list[dict]: Simulation parameter configurations.
     """
-
     if parameter_name not in baseline_parameters:
         raise ValueError("Unknown simulation parameter.")
 
@@ -60,9 +62,9 @@ def concatenate_results(results):
     """Concatenate the results of multiple simulations.
 
     Args:
-        results (list of dict): List of simulation results containing
-            error values, network metrics, community metrics, and
-            simulation metrics.
+        results (list of dict): List of simulation results containing error
+            values, network metrics, community metrics, and simulation
+            metrics.
 
     Returns:
         dict: Dictionary containing the four concatenated DataFrames.
@@ -123,6 +125,7 @@ def run_simulation(parameters):
         dict: Simulation parameters and comparison metrics.
     """
     import numpy as np
+
     from metagenomes_simulation.pipeline import simulate_metagenomes_pipeline
 
     results = simulate_metagenomes_pipeline(**parameters)
@@ -161,11 +164,14 @@ def run_parameter_sweep(
         n_iterations (int): Number of repetitions per configuration.
         starting_seed (int): Seed used to generate simulation seeds.
         num_processes (int): Number of parallel worker processes.
+        concatenate (bool, optional): Whether to concatenate individual
+            simulation results into DataFrames. Defaults to True.
 
     Returns:
-        list[dict]: Results of all simulations.
+        dict[str, pd.DataFrame] or list[dict]: Concatenated results if
+            concatenate is True, otherwise a list of individual simulation
+            results.
     """
-
     configurations = build_experiment_grid(
         baseline_parameters,
         parameter_name,

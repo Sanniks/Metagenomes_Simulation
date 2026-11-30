@@ -1,22 +1,22 @@
-import pytest
-
-import pandas as pd
-import pandas.testing as pdt
+"""Tests for abundance normalization methods."""
 
 import numpy as np
+import pandas as pd
+import pandas.testing as pdt
+import pytest
 
 from metagenomes_simulation.normalization import (
-    absolute_to_relative_abundance,
     absolute_to_clr_abundance,
-    remove_constant_otus,
-    normalize_and_substitute_zeros,
-    normalize_abundance_all_methods,
+    absolute_to_relative_abundance,
     effective_number_of_otus,
+    normalize_abundance_all_methods,
+    normalize_and_substitute_zeros,
+    remove_constant_otus,
 )
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST effective_number_of_otus
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_effective_number_of_otus_uniform():
@@ -66,9 +66,9 @@ def test_effective_number_of_otus_scale_invariance():
     np.testing.assert_allclose(result[0], result[1])
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST absolute_to_relative_abundance
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_absolute_to_relative_abundance_expected():
@@ -161,9 +161,9 @@ def test_absolute_to_relative_abundance_keep_index_and_column_preserved():
     pdt.assert_index_equal(otu_df_rel.columns, otu_df_raw.columns)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST normalize_and_substitute_zeros
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_normalize_and_substitute_zeros_default_delta_expected():
@@ -319,9 +319,9 @@ def test_normalize_and_substitute_zeros_rejects_large_delta(delta):
         normalize_and_substitute_zeros(otu_df, delta=delta)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST absolute_to_clr_abundance
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_absolute_to_clr_abundance_expected():
@@ -474,9 +474,9 @@ def test_absolute_to_clr_abundance_uses_default_delta_when_none():
     pdt.assert_frame_equal(result, expected)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST remove_constant_otus
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_remove_constant_otus_remove_empty_columns():
@@ -574,9 +574,9 @@ def test_remove_constant_otus_empty_df():
     pdt.assert_frame_equal(otu_expected, otu_df_new)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST normalize_abundance_all_methods
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_normalize_abundance_all_methods_returns_all_methods():
@@ -586,7 +586,6 @@ def test_normalize_abundance_all_methods_returns_all_methods():
     WHEN: I apply all normalization methods
     THEN: the result contains relative and CLR abundances
     """
-
     otu_df = pd.DataFrame(
         {
             "OTU1": [10, 20, 30],
@@ -607,7 +606,6 @@ def test_normalize_abundance_all_methods_correct_relative():
     WHEN: I apply all normalization methods
     THEN: relative abundances match the individual normalization
     """
-
     otu_df = pd.DataFrame(
         {
             "OTU1": [10, 20, 30],
@@ -629,7 +627,6 @@ def test_normalize_abundance_all_methods_correct_clr():
     WHEN: I apply all normalization methods
     THEN: CLR abundances match the individual normalization
     """
-
     otu_df = pd.DataFrame(
         {
             "OTU1": [10, 20, 30],

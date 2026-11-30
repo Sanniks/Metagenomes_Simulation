@@ -1,25 +1,28 @@
+"""Run simulated metagenomics analysis pipelines."""
+
 import numpy as np
 import pandas as pd
-from metagenomes_simulation.generators import (
-    create_latent_factor_correlation,
-    simulate_absolute_abundances_ground_truth,
-    simulate_sequencing,
-)
-from metagenomes_simulation.normalization import (
-    normalize_abundance_all_methods,
-    effective_number_of_otus,
+
+from metagenomes_simulation.communities import (
+    compare_communities,
+    find_communities,
 )
 from metagenomes_simulation.correlation import (
     create_correlation_matrix_all_methods,
     create_sparcc_correlation_matrix,
 )
-from metagenomes_simulation.network import (
-    create_network_from_correlation_matrix,
-    compare_network_edges,
+from metagenomes_simulation.generators import (
+    create_latent_factor_correlation,
+    simulate_absolute_abundances_ground_truth,
+    simulate_sequencing,
 )
-from metagenomes_simulation.communities import (
-    find_communities,
-    compare_communities,
+from metagenomes_simulation.network import (
+    compare_network_edges,
+    create_network_from_correlation_matrix,
+)
+from metagenomes_simulation.normalization import (
+    effective_number_of_otus,
+    normalize_abundance_all_methods,
 )
 
 
@@ -37,7 +40,7 @@ def simulate_metagenomes_pipeline(
     var_abundance=0.1,
     taxa_var_abundance=0.5,
     sequencing_depth=1000,
-    thresholds=np.linspace(0.01, 0.99, 99),
+    thresholds=None,
     threshold_mode="positive",
     sparcc_threshold=0.1,
     sparcc_x_iter=20,
@@ -48,15 +51,16 @@ def simulate_metagenomes_pipeline(
 ):
     """Run the complete simulated metagenomics analysis pipeline.
 
-    This function generate a block-sparse correlation matrix, then produces
-    abundances with a fixed number of samples. Then it simulates the
-    sequencing of the abundances with a Poisson-distributed sequencing
-    depth.
+    This function generate generates a ground-truth correlation matrix using
+    a latent factor model, then produces abundances with a fixed number of
+    samples. Then it simulates the sequencing of the abundances with a
+    Poisson-distributed sequencing depth.
 
     The function analyzes the sequencing counts using three representations:
     raw counts (Absolute), relative abundances, and centered log-ratio (CLR)
     transformed abundances. It estimates taxon correlations using Pearson,
-    Spearman, and Kendall methods.
+    Spearman, and Kendall methods. SparCC correlations are additionally
+    estimated from raw sequencing counts.
 
     From these correlation matrix, networks are built. They are compared
     with the ground truth networks, F1 and jaccard metrics are measured.
@@ -70,20 +74,35 @@ def simulate_metagenomes_pipeline(
     Args:
         community_blocks (list[int]): Number of taxa in each ground-truth
             community.
-        within_density (float): Density of nonzero correlations within each
-            community.
-        correlation_range (tuple[float, float]): Minimum and maximum
-            correlation strengths used to generate the ground truth.
+        n_factors (int): Number of latent factors per community. Defaults to
+            5.
+        within_factor_density (float): Probability of assigning an internal
+            factor to an OTU. Defaults to 0.5.
+        factor_strength_range (tuple[float, float]): Range of the fraction
+            of variance explained by latent factors. Defaults to (0.5, 0.9).
+        between_factor_density (float): Probability of assigning an external
+            factor to an OTU. Defaults to 0.05.
+        between_factor_strength (float): Relative strength of external
+            factor loadings before normalization. Defaults to 0.4.
+        negative_fraction (float): Probability of assigning a negative sign
+            to a factor loading. Defaults to 0.2.
+        ensure_internal_factor (bool): Ensure that each OTU is assigned at
+            least one internal factor. Defaults to True.
         n_sample (int): Number of simulated metagenomic samples.
         mean_abundance (float): Mean parameter used to generate the absolute
             abundance distribution.
         var_abundance (float): Variance parameter used to generate the
             absolute abundance distribution.
+        taxa_var_abundance (float): Variance on the log scale used to
+            generate differences in median abundance between taxa. Defaults
+            to 0.5.
         sequencing_depth (int): Mean of the Poisson distribution used to
             generate the sequencing depth of each sample.
-        thresholds (array-like or None): Correlation thresholds used to
-            construct the inferred networks. If None, default thresholds are
-            used.
+        thresholds (array-like): Correlation thresholds used to construct
+            the inferred networks.
+        threshold_mode (str): Criterion used to retain network edges.
+            Supported modes are "absolute", "positive" and "negative".
+            Defaults to "positive".
         sparcc_threshold (float): Correlation exclusion threshold used by
             SparCC.
         sparcc_x_iter (int): Maximum number of SparCC exclusion iterations
@@ -94,8 +113,7 @@ def simulate_metagenomes_pipeline(
             instead of the correlation coefficient.
         community_algorithms (tuple[str, ...]): Community detection
             algorithms to evaluate. Defaults to Louvain, Leiden, Infomap,
-            and Walktrap. (int): Number of processes used for correlation
-            estimation.
+            and Walktrap.
         random_seed (int or None): Random seed for reproducibility.
 
     Returns:
@@ -105,7 +123,6 @@ def simulate_metagenomes_pipeline(
             edge reconstruction metrics, detected communities, and community
             comparison metrics.
     """
-
     # Create seeds for each random function
     seed_sequence = np.random.SeedSequence(random_seed)
     seeds = []
@@ -217,6 +234,8 @@ def simulate_metagenomes_pipeline(
     )
 
     # Create networks with different thresholds
+    if thresholds is None:
+        thresholds = np.linspace(0.01, 0.99, 99)
     thresholds = sorted(thresholds)
     networks = {}
     empty_networks = {}

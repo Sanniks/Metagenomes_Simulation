@@ -1,19 +1,21 @@
-import pytest
+"""Tests for community detection and comparison."""
+
 import igraph as ig
+import pytest
 
 from metagenomes_simulation.communities import (
     community_infomap,
     community_leiden,
     community_louvain,
     community_walktrap,
-    find_communities,
     compare_communities,
+    find_communities,
 )
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST community detection algorithms
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 @pytest.mark.parametrize(
     "community_function",
     [
@@ -32,10 +34,10 @@ def test_community_algorithms_find_two_disconnected_communities(
     WHEN: A community algorithm is applied.
     THEN: Each triangle forms one community.
     """
-    G = ig.Graph(n=6)
-    G.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+    graph = ig.Graph(n=6)
+    graph.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
 
-    communities = community_function(G)
+    communities = community_function(graph)
     detected = []
     for community in communities:
         detected.append(sorted(community))
@@ -73,11 +75,11 @@ def test_community_louvain_weighted():
     WHEN: Weighted Louvain is applied.
     THEN: Each triangle forms one community.
     """
-    G = ig.Graph(n=6)
-    G.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
-    G.es["weight"] = [1, 1, 1, 1, 1, 1]
+    graph = ig.Graph(n=6)
+    graph.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+    graph.es["weight"] = [1, 1, 1, 1, 1, 1]
 
-    communities = community_louvain(G, weight_enabled=True)
+    communities = community_louvain(graph, weight_enabled=True)
     detected = []
     for community in communities:
         detected.append(sorted(community))
@@ -90,9 +92,9 @@ def test_community_louvain_weighted():
     assert sorted(detected) == sorted(expected)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST find_communities
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -111,12 +113,12 @@ def test_find_communities_valid_algorithm_with_weights(community_function):
     WHEN: Communities are requested.
     THEN: A vertex clustering is returned.
     """
-    G = ig.Graph(n=6)
-    G.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
-    G.es["weight"] = [1, 2, 3, 4, 5, 6]
+    graph = ig.Graph(n=6)
+    graph.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+    graph.es["weight"] = [1, 2, 3, 4, 5, 6]
 
     communities = find_communities(
-        G, algorithm=community_function, weight_enabled=True
+        graph, algorithm=community_function, weight_enabled=True
     )
 
     assert isinstance(communities, ig.VertexClustering)
@@ -129,11 +131,11 @@ def test_find_communities_invalid_algorithm():
     WHEN: Communities are requested.
     THEN: A value error is raised.
     """
-    G = ig.Graph(n=6)
-    G.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+    graph = ig.Graph(n=6)
+    graph.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
 
     with pytest.raises(ValueError):
-        find_communities(G, algorithm="invalid_algorithm")
+        find_communities(graph, algorithm="invalid_algorithm")
 
 
 def test_find_communities_graph_without_edges():
@@ -146,9 +148,9 @@ def test_find_communities_graph_without_edges():
     assert find_communities(ig.Graph(n=3)) is None
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST compare_community
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_compare_communities_identical_partitions():

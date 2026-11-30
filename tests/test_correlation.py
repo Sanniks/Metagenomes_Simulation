@@ -1,9 +1,11 @@
-from hypothesis import given, assume
-from hypothesis import strategies as st
-import pytest
+"""Tests for correlation estimation methods."""
+
 import numpy as np
 import pandas as pd
 import pandas.testing as pdt
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from metagenomes_simulation.correlation import (
     create_correlation_matrix,
@@ -11,9 +13,9 @@ from metagenomes_simulation.correlation import (
     create_sparcc_correlation_matrix,
 )
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_sparcc_correlation_matrix
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_sparcc_shape():
@@ -248,9 +250,9 @@ def test_sparcc_fallback_count():
     assert result.attrs["n_iter"] == 20
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_correlation_matrix
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 @given(
@@ -305,8 +307,7 @@ def test_create_correlation_matrix_diagonal_is_one(x, y, z):
 
 
 def test_create_correlation_matrix_correct_values_for_known_pairs():
-    """This tests that known taxon relationships produce the expected
-    correlations.
+    """Test that known taxon relationships produce the expected correlations.
 
     GIVEN: two perfectly positively correlated taxa
     and one perfectly negatively correlated taxon
@@ -423,9 +424,9 @@ def test_create_correlation_matrix_with_one_otu():
     pdt.assert_frame_equal(corr_matrix, expected_matrix)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_correlation_matrix_all_methods
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_create_correlation_matrix_all_methods_returns_all_methods():
@@ -435,7 +436,6 @@ def test_create_correlation_matrix_all_methods_returns_all_methods():
     WHEN: I compute all correlation matrices
     THEN: the result contains Pearson, Spearman, and Kendall
     """
-
     otu_df = pd.DataFrame(
         {
             "OTU1": [1, 2, 3],
@@ -456,7 +456,6 @@ def test_create_correlation_matrix_all_methods_same_results_as_classic():
     WHEN: I compute the correlation matrices using both functions
     THEN: the matrices are equal for each correlation method
     """
-
     otu_df = pd.DataFrame(
         {
             "OTU1": [10, 20, 0],
@@ -482,7 +481,6 @@ def test_create_correlation_matrix_all_methods_remove_constant_columns():
     WHEN: I compute all correlation matrices
     THEN: every matrix contains only the variable OTUs
     """
-
     otu_df = pd.DataFrame(
         {
             "OTU1": [1, 2, 3],

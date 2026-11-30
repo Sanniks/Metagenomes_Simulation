@@ -1,3 +1,6 @@
+"""Preprocess raw metagenomic datasets."""
+
+
 def group_otu_by_subject(otu_df, meta_df):
     """Split the raw OTUs table in different tables per subject.
 
@@ -9,8 +12,8 @@ def group_otu_by_subject(otu_df, meta_df):
             every subject.
 
     Returns:
-        pd.DataFrame: Array of DataFrames containing OTUs divided by
-            subject.
+        dict: Dictionary mapping subject identifiers to DataFrames
+            containing the OTU abundances of each subject.
     """
     # Check validity of raw data
     if otu_df.shape[0] != meta_df.shape[0]:

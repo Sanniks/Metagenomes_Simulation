@@ -1,9 +1,16 @@
+"""Tests for network construction and analysis."""
+
+import igraph as ig
+import numpy as np
+import pandas as pd
+import pytest
+
 from metagenomes_simulation.network import (
-    create_network_from_correlation_matrix,
-    compare_network_edges,
     average_clustering,
     average_degree,
+    compare_network_edges,
     compute_network_metrics,
+    create_network_from_correlation_matrix,
     giant_component_fraction,
     largest_connected_component,
     modularity,
@@ -12,15 +19,10 @@ from metagenomes_simulation.network import (
     number_of_edges,
     number_of_nodes,
 )
-import igraph as ig
-import pandas as pd
-import numpy as np
 
-import pytest
-
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_network_from_correlation_matrix
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_create_network_from_correlation_matrix_keeps_isolated_nodes_default():
@@ -39,12 +41,12 @@ def test_create_network_from_correlation_matrix_keeps_isolated_nodes_default():
         index=["OTU1", "OTU2", "OTU3"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
     )
 
-    assert set(G.vs["name"]) == {"OTU1", "OTU2", "OTU3"}
-    assert G.ecount() == 1
+    assert set(graph.vs["name"]) == {"OTU1", "OTU2", "OTU3"}
+    assert graph.ecount() == 1
 
 
 def test_create_network_from_correlation_matrix_remove_isolat_node_requested():
@@ -63,13 +65,13 @@ def test_create_network_from_correlation_matrix_remove_isolat_node_requested():
         index=["OTU1", "OTU2", "OTU3"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
         remove_isolated=True,
     )
 
-    assert set(G.vs["name"]) == {"OTU1", "OTU2"}
-    assert G.ecount() == 1
+    assert set(graph.vs["name"]) == {"OTU1", "OTU2"}
+    assert graph.ecount() == 1
 
 
 def test_create_network_from_correlation_matrix_keeps_nodes_without_edges():
@@ -85,12 +87,12 @@ def test_create_network_from_correlation_matrix_keeps_nodes_without_edges():
         columns=["OTU1", "OTU2", "OTU3"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
     )
 
-    assert set(G.vs["name"]) == {"OTU1", "OTU2", "OTU3"}
-    assert G.ecount() == 0
+    assert set(graph.vs["name"]) == {"OTU1", "OTU2", "OTU3"}
+    assert graph.ecount() == 0
 
 
 def test_create_network_from_correlation_matrix_thresholds_absolute_weights():
@@ -111,15 +113,15 @@ def test_create_network_from_correlation_matrix_thresholds_absolute_weights():
         index=["OTU1", "OTU2", "OTU3"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
         threshold=0.5,
     )
 
-    positive_edge = G.es[G.get_eid("OTU1", "OTU2")]["weight"]
-    negative_edge = G.es[G.get_eid("OTU2", "OTU3")]["weight"]
+    positive_edge = graph.es[graph.get_eid("OTU1", "OTU2")]["weight"]
+    negative_edge = graph.es[graph.get_eid("OTU2", "OTU3")]["weight"]
 
-    assert G.ecount() == 2
+    assert graph.ecount() == 2
     assert np.isclose(positive_edge, 0.8)
     assert np.isclose(negative_edge, -0.6)
 
@@ -140,20 +142,19 @@ def test_create_network_from_correlation_matrix_binary_weights():
         index=["OTU1", "OTU2", "OTU3"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
         threshold=0.5,
         binary_network=True,
     )
 
-    assert G.ecount() == 2
-    assert G.es[G.get_eid("OTU1", "OTU2")]["weight"] == 1
-    assert G.es[G.get_eid("OTU2", "OTU3")]["weight"] == 1
+    assert graph.ecount() == 2
+    assert graph.es[graph.get_eid("OTU1", "OTU2")]["weight"] == 1
+    assert graph.es[graph.get_eid("OTU2", "OTU3")]["weight"] == 1
 
 
-def test_create_network_from_correlation_matrix_binary_with_zero_threshold_keeps_one():
+def test_create_network_from_correlation_binary_with_zero_threshold_case():
     """This tests a binary network with a one threshold.
-    Edge case for threshold.
 
     GIVEN: a matrix with zero correlations
     WHEN: I create a binary network with threshold one
@@ -165,16 +166,16 @@ def test_create_network_from_correlation_matrix_binary_with_zero_threshold_keeps
         columns=["OTU1", "OTU2", "OTU3"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
         threshold=1,
         binary_network=True,
     )
 
-    assert G.ecount() == 0
+    assert graph.ecount() == 0
 
 
-def test_create_network_from_correlation_matrix_rejects_threshold_outside_valid_range():
+def test_create_network_from_correlation_rejects_threshold_outside_range():
     """This tests invalid threshold values.
 
     GIVEN: a correlation matrix
@@ -198,7 +199,7 @@ def test_create_network_from_correlation_matrix_rejects_threshold_outside_valid_
         )
 
 
-def test_create_network_from_correlation_matrix_keeps_edge_equal_to_threshold():
+def test_create_network_from_correlation_keeps_edge_equal_to_threshold():
     """This tests a correlation equal to the threshold.
 
     GIVEN: a correlation equal to the threshold
@@ -213,13 +214,13 @@ def test_create_network_from_correlation_matrix_keeps_edge_equal_to_threshold():
         index=["OTU1", "OTU2"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
         threshold=0.5,
     )
 
-    assert G.ecount() == 1
-    assert G.es[0]["weight"] == 0.5
+    assert graph.ecount() == 1
+    assert graph.es[0]["weight"] == 0.5
 
 
 def test_create_network_from_correlation_matrix_removes_all_isolated_nodes():
@@ -235,13 +236,13 @@ def test_create_network_from_correlation_matrix_removes_all_isolated_nodes():
         columns=["OTU1", "OTU2", "OTU3"],
     )
 
-    G = create_network_from_correlation_matrix(
+    graph = create_network_from_correlation_matrix(
         correlation_matrix,
         remove_isolated=True,
     )
 
-    assert G.vcount() == 0
-    assert G.ecount() == 0
+    assert graph.vcount() == 0
+    assert graph.ecount() == 0
 
 
 @pytest.mark.parametrize(
@@ -302,9 +303,9 @@ def test_create_network_from_correlation_matrix_invalid_threshold_mode():
         )
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST number_of_nodes
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_number_of_nodes_empty_graph():
@@ -314,8 +315,8 @@ def test_number_of_nodes_empty_graph():
     WHEN: Its nodes are counted.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
-    assert number_of_nodes(G) == 0
+    graph = ig.Graph(n=0)
+    assert number_of_nodes(graph) == 0
 
 
 def test_number_of_nodes_multiple_nodes():
@@ -325,13 +326,13 @@ def test_number_of_nodes_multiple_nodes():
     WHEN: Its nodes are counted.
     THEN: The result is three.
     """
-    G = ig.Graph(n=3)
-    assert number_of_nodes(G) == 3
+    graph = ig.Graph(n=3)
+    assert number_of_nodes(graph) == 3
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST number_of_edges
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_number_of_edges_empty_graph():
@@ -341,8 +342,8 @@ def test_number_of_edges_empty_graph():
     WHEN: Its edges are counted.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
-    assert number_of_edges(G) == 0
+    graph = ig.Graph(n=0)
+    assert number_of_edges(graph) == 0
 
 
 def test_number_of_edges_multiple_edges():
@@ -352,14 +353,14 @@ def test_number_of_edges_multiple_edges():
     WHEN: Its edges are counted.
     THEN: The result is four.
     """
-    G = ig.Graph(n=4)
-    G.add_edges([(0, 1), (1, 2), (2, 3), (3, 0)])
-    assert number_of_edges(G) == 4
+    graph = ig.Graph(n=4)
+    graph.add_edges([(0, 1), (1, 2), (2, 3), (3, 0)])
+    assert number_of_edges(graph) == 4
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST average_degree
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_average_degree_empty_graph():
@@ -369,8 +370,8 @@ def test_average_degree_empty_graph():
     WHEN: Its average degree is computed.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
-    assert average_degree(G) == 0.0
+    graph = ig.Graph(n=0)
+    assert average_degree(graph) == 0.0
 
 
 def test_average_degree_path_graph():
@@ -380,9 +381,9 @@ def test_average_degree_path_graph():
     WHEN: Its average degree is computed.
     THEN: The result is four thirds.
     """
-    G = ig.Graph(n=3)
-    G.add_edges([(0, 1), (1, 2)])
-    assert average_degree(G) == 4 / 3
+    graph = ig.Graph(n=3)
+    graph.add_edges([(0, 1), (1, 2)])
+    assert average_degree(graph) == 4 / 3
 
 
 def test_average_degree_directed_graph_error():
@@ -392,15 +393,15 @@ def test_average_degree_directed_graph_error():
     WHEN: Its average degree is requested.
     THEN: A value error is raised.
     """
-    G = ig.Graph(n=2, edges=[(0, 1)], directed=True)
+    graph = ig.Graph(n=2, edges=[(0, 1)], directed=True)
 
     with pytest.raises(ValueError):
-        average_degree(G)
+        average_degree(graph)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST network_density
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_network_density_empty_graph():
@@ -410,8 +411,8 @@ def test_network_density_empty_graph():
     WHEN: Its density is computed.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
-    assert network_density(G) == 0.0
+    graph = ig.Graph(n=0)
+    assert network_density(graph) == 0.0
 
 
 def test_network_density_complete_graph():
@@ -421,9 +422,9 @@ def test_network_density_complete_graph():
     WHEN: Its density is computed.
     THEN: The result is one.
     """
-    G = ig.Graph(n=3)
-    G.add_edges([(0, 1), (0, 2), (1, 2)])
-    assert network_density(G) == 1.0
+    graph = ig.Graph(n=3)
+    graph.add_edges([(0, 1), (0, 2), (1, 2)])
+    assert network_density(graph) == 1.0
 
 
 def test_network_density_partial_graph():
@@ -434,15 +435,15 @@ def test_network_density_partial_graph():
     THEN: The result is 3/36, where 36 is the max
     combination for nine nodes.
     """
-    G = ig.Graph(n=9)
-    G.add_edges([(0, 1), (0, 2), (1, 2)])
+    graph = ig.Graph(n=9)
+    graph.add_edges([(0, 1), (0, 2), (1, 2)])
 
-    assert network_density(G) == pytest.approx(3 / 36)
+    assert network_density(graph) == pytest.approx(3 / 36)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST average_clustering
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_average_clustering_empty_graph():
@@ -452,8 +453,8 @@ def test_average_clustering_empty_graph():
     WHEN: Its average clustering is computed.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
-    assert average_clustering(G) == 0.0
+    graph = ig.Graph(n=0)
+    assert average_clustering(graph) == 0.0
 
 
 def test_average_clustering_path_graph():
@@ -463,9 +464,9 @@ def test_average_clustering_path_graph():
     WHEN: Its average clustering is computed.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=3)
-    G.add_edges([(0, 1), (1, 2)])
-    assert average_clustering(G) == 0.0
+    graph = ig.Graph(n=3)
+    graph.add_edges([(0, 1), (1, 2)])
+    assert average_clustering(graph) == 0.0
 
 
 def test_average_clustering_triangle_graph():
@@ -475,9 +476,9 @@ def test_average_clustering_triangle_graph():
     WHEN: Its average clustering is computed.
     THEN: The result is one.
     """
-    G = ig.Graph(n=3)
-    G.add_edges([(0, 1), (1, 2), (2, 0)])
-    assert average_clustering(G) == 1.0
+    graph = ig.Graph(n=3)
+    graph.add_edges([(0, 1), (1, 2), (2, 0)])
+    assert average_clustering(graph) == 1.0
 
 
 def test_average_clustering_weighted_triangle():
@@ -487,10 +488,10 @@ def test_average_clustering_weighted_triangle():
     WHEN: Its weighted average clustering is computed.
     THEN: Absolute weights are used and the result is one.
     """
-    G = ig.Graph(n=3, edges=[(0, 1), (1, 2), (2, 0)])
-    G.es["weight"] = [1.0, -1.0, 1.0]
+    graph = ig.Graph(n=3, edges=[(0, 1), (1, 2), (2, 0)])
+    graph.es["weight"] = [1.0, -1.0, 1.0]
 
-    assert average_clustering(G, weight_enabled=True) == pytest.approx(1.0)
+    assert average_clustering(graph, weight_enabled=True) == pytest.approx(1.0)
 
 
 def test_average_clustering_weighted_without_weights_error():
@@ -500,15 +501,15 @@ def test_average_clustering_weighted_without_weights_error():
     WHEN: Weighted average clustering is requested.
     THEN: A value error is raised.
     """
-    G = ig.Graph(n=2, edges=[(0, 1)])
+    graph = ig.Graph(n=2, edges=[(0, 1)])
 
     with pytest.raises(ValueError):
-        average_clustering(G, weight_enabled=True)
+        average_clustering(graph, weight_enabled=True)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST number_of_connected_components
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_number_of_connected_components_empty_graph():
@@ -518,8 +519,8 @@ def test_number_of_connected_components_empty_graph():
     WHEN: Its connected components are counted.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
-    assert number_of_connected_components(G) == 0
+    graph = ig.Graph(n=0)
+    assert number_of_connected_components(graph) == 0
 
 
 def test_number_of_connected_components_disconnected_graph():
@@ -529,14 +530,14 @@ def test_number_of_connected_components_disconnected_graph():
     WHEN: Its connected components are counted.
     THEN: The result is two.
     """
-    G = ig.Graph(n=4)
-    G.add_edges([(0, 1), (2, 3)])
-    assert number_of_connected_components(G) == 2
+    graph = ig.Graph(n=4)
+    graph.add_edges([(0, 1), (2, 3)])
+    assert number_of_connected_components(graph) == 2
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST largest_connected_component
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_largest_connected_component_empty_graph():
@@ -546,8 +547,8 @@ def test_largest_connected_component_empty_graph():
     WHEN: Its largest component is requested.
     THEN: No component is returned.
     """
-    G = ig.Graph(n=0)
-    assert largest_connected_component(G) is None
+    graph = ig.Graph(n=0)
+    assert largest_connected_component(graph) is None
 
 
 def test_largest_connected_component_disconnected_graph():
@@ -557,17 +558,17 @@ def test_largest_connected_component_disconnected_graph():
     WHEN: Its largest component is requested.
     THEN: The three-node component is returned.
     """
-    G = ig.Graph(n=5)
-    G.add_edges([(0, 1), (2, 3), (4, 0)])
-    largest_component = largest_connected_component(G)
+    graph = ig.Graph(n=5)
+    graph.add_edges([(0, 1), (2, 3), (4, 0)])
+    largest_component = largest_connected_component(graph)
 
     assert number_of_nodes(largest_component) == 3
     assert number_of_edges(largest_component) == 2
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST giant_component_fraction
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_giant_component_fraction_empty_graph():
@@ -577,8 +578,8 @@ def test_giant_component_fraction_empty_graph():
     WHEN: Its giant-component fraction is computed.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
-    assert giant_component_fraction(G) == 0.0
+    graph = ig.Graph(n=0)
+    assert giant_component_fraction(graph) == 0.0
 
 
 def test_giant_component_fraction_disconnected_graph():
@@ -588,14 +589,14 @@ def test_giant_component_fraction_disconnected_graph():
     WHEN: Its giant-component fraction is computed.
     THEN: The result is three fifths.
     """
-    G = ig.Graph(n=5)
-    G.add_edges([(0, 1), (2, 3), (4, 0)])
-    assert giant_component_fraction(G) == 3.0 / 5.0
+    graph = ig.Graph(n=5)
+    graph.add_edges([(0, 1), (2, 3), (4, 0)])
+    assert giant_component_fraction(graph) == 3.0 / 5.0
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST modularity
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_modularity_empty_graph():
@@ -605,9 +606,9 @@ def test_modularity_empty_graph():
     WHEN: Its modularity is computed.
     THEN: The result is zero.
     """
-    G = ig.Graph(n=0)
+    graph = ig.Graph(n=0)
     communities = []
-    assert modularity(G, communities) == 0.0
+    assert modularity(graph, communities) == 0.0
 
 
 def test_modularity_without_communities():
@@ -617,10 +618,10 @@ def test_modularity_without_communities():
     WHEN: Its modularity is computed.
     THEN: A valid modularity value is returned.
     """
-    G = ig.Graph(n=6)
-    G.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
-    G.vs["name"] = ["1", "2", "3", "4", "5", "6"]
-    mod = modularity(G)
+    graph = ig.Graph(n=6)
+    graph.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+    graph.vs["name"] = ["1", "2", "3", "4", "5", "6"]
+    mod = modularity(graph)
     assert isinstance(mod, float)
     assert -1.0 <= mod <= 1.0
 
@@ -632,27 +633,27 @@ def test_modularity_can_use_or_ignore_weights():
     WHEN: Modularity is computed with and without weights.
     THEN: The values differ and unweighted is the default.
     """
-    G = ig.Graph(n=6)
-    G.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
-    G.vs["name"] = ["1", "2", "3", "4", "5", "6"]
-    G.es["weight"] = [1, 0.1, 0.1, 0.1, 1, 1]
-    communities = ig.VertexClustering(G, membership=[0, 0, 0, 1, 1, 1])
+    graph = ig.Graph(n=6)
+    graph.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+    graph.vs["name"] = ["1", "2", "3", "4", "5", "6"]
+    graph.es["weight"] = [1, 0.1, 0.1, 0.1, 1, 1]
+    communities = ig.VertexClustering(graph, membership=[0, 0, 0, 1, 1, 1])
 
     weighted_modularity = modularity(
-        G, communities=communities, weight_enabled=True
+        graph, communities=communities, weight_enabled=True
     )
     unweighted_modularity = modularity(
-        G, communities=communities, weight_enabled=False
+        graph, communities=communities, weight_enabled=False
     )
-    default_modularity = modularity(G, communities=communities)
+    default_modularity = modularity(graph, communities=communities)
 
     assert weighted_modularity != pytest.approx(unweighted_modularity)
     assert default_modularity == pytest.approx(unweighted_modularity)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST compute_network_metrics
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_compute_network_metrics_detects_communities_by_default():
@@ -662,10 +663,10 @@ def test_compute_network_metrics_detects_communities_by_default():
     WHEN: Its network metrics are computed.
     THEN: Louvain detects the two communities automatically.
     """
-    G = ig.Graph(n=6)
-    G.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+    graph = ig.Graph(n=6)
+    graph.add_edges([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
 
-    metrics = compute_network_metrics(G)
+    metrics = compute_network_metrics(graph)
 
     assert metrics["communities"] == 2
     assert metrics["largest_community_fraction"] == pytest.approx(0.5)
@@ -678,11 +679,11 @@ def test_compute_network_metrics_expected():
     WHEN: All network metrics are computed.
     THEN: The expected metrics and values are returned.
     """
-    G = ig.Graph(n=4)
-    G.add_edges([(0, 1), (1, 2), (2, 3), (0, 3)])
-    communities = ig.VertexClustering(G, membership=[0, 0, 1, 1])
+    graph = ig.Graph(n=4)
+    graph.add_edges([(0, 1), (1, 2), (2, 3), (0, 3)])
+    communities = ig.VertexClustering(graph, membership=[0, 0, 1, 1])
 
-    metrics = compute_network_metrics(G, communities=communities)
+    metrics = compute_network_metrics(graph, communities=communities)
 
     assert set(metrics) == {
         "nodes",
@@ -701,13 +702,13 @@ def test_compute_network_metrics_expected():
     assert metrics["communities"] == 2
     assert metrics["largest_community_fraction"] == pytest.approx(0.5)
     assert metrics["modularity"] == pytest.approx(
-        modularity(G, communities=communities, weight_enabled=False)
+        modularity(graph, communities=communities, weight_enabled=False)
     )
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST compare_network_edges
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_compare_network_edges_expected():

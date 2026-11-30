@@ -1,6 +1,9 @@
+"""Estimate correlation matrices from microbial abundance data."""
+
+import warnings
+
 import numpy as np
 import pandas as pd
-import warnings
 from pynetcor.cor import corrcoef
 from sparcc.SparCC import basic_corr, run_clr
 
@@ -12,6 +15,13 @@ def create_sparcc_correlation_matrix(
 ):
     """Estimate basis correlations using the SparCC algorithm.
 
+    Constant OTUs are removed before estimating correlations. Correlations
+    are obtained from sampled Dirichlet fractions and aggregated using the
+    element-wise median.
+
+    CLR correlations are used as a fallback when SparCC fails or produces
+    correlation coefficients outside the accepted bounds.
+
     Args:
         otu_df (pd.DataFrame): Sequencing counts with samples as rows and
             OTUs as columns.
@@ -21,9 +31,11 @@ def create_sparcc_correlation_matrix(
         random_seed (int or None): Random seed for reproducibility.
 
     Returns:
-        pd.DataFrame: Median SparCC correlation matrix.
+        pd.DataFrame: Median correlation matrix with retained OTUs as rows
+            and columns. The attrs dictionary contains "fallback_count", the
+            number of CLR fallbacks, and "n_iter", the number of correlation
+            estimates.
     """
-
     otu_df_processed = remove_constant_otus(otu_df)
     otu_names = otu_df_processed.columns
     counts = otu_df_processed.to_numpy(dtype=np.float64)
@@ -87,6 +99,25 @@ def create_sparcc_correlation_matrix(
 
 
 def create_correlation_matrix(otu_df, correlation_method="Pearson"):
+    """Compute a correlation matrix from OTU abundances.
+
+    Constant OTUs are removed before computing correlations. If fewer than
+    two OTUs remain, an identity matrix of the corresponding dimension is
+    returned.
+
+    Args:
+        otu_df (pd.DataFrame): Abundance matrix with samples as rows and
+            OTUs as columns.
+        correlation_method (str, optional): Correlation method. Supported
+            methods are Pearson, Spearman and Kendall. Case insensitive.
+            Defaults to "Pearson".
+
+    Returns:
+        pd.DataFrame: Correlation matrix of nonconstant OTUs.
+
+    Raises:
+        `ValueError`: If the correlation method is not supported.
+    """
     correlation_method = correlation_method.casefold()
 
     if correlation_method not in ("pearson", "spearman", "kendall"):
@@ -118,6 +149,16 @@ def create_correlation_matrix(otu_df, correlation_method="Pearson"):
 
 
 def create_correlation_matrix_all_methods(otu_df):
+    """Compute correlation matrices using Pearson, Spearman and Kendall.
+
+    Args:
+        otu_df (pd.DataFrame): Abundance matrix with samples as rows and
+            OTUs as columns.
+
+    Returns:
+        dict[str, pd.DataFrame]: Correlation matrices indexed by correlation
+            method ("Pearson", "Spearman", "Kendall").
+    """
     correlation_methods = ("Pearson", "Spearman", "Kendall")
 
     correlation_matrix_dict = {}

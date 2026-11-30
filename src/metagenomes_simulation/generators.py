@@ -1,3 +1,5 @@
+"""Generate synthetic correlation matrices and metagenomic abundances."""
+
 import numpy as np
 import pandas as pd
 
@@ -7,7 +9,7 @@ from metagenomes_simulation.normalization import (
 
 
 def create_block_correlation(
-    block_sizes=[15, 20, 15],
+    block_sizes=(15, 20, 15),
     within_correlation=0.5,
     between_correlation=0.1,
 ):
@@ -21,16 +23,15 @@ def create_block_correlation(
 
     Args:
         block_sizes (list[int]): Number of taxa in each community. Default
-            [15, 20, 15].
+            (15, 20, 15).
         within_correlation (float): Correlation between taxa in the same
             community. Default 0.5.
         between_correlation (float): Correlation between taxa in different
             communities. Default 0.1
 
     Raises:
-        `ValueError`: Raises error if a correlation is over 1 or under 0.
-        `ValueError`: Raises error if block_sizes is empty or contains
-                non-positive integers.
+        `ValueError`: Raises error if a correlation is over 1 or under 0, if
+                block_sizes is empty or contains non-positive integers.
 
     Returns:
         pd.DataFrame: Block correlation matrix with OTUs in rows and
@@ -81,30 +82,31 @@ def create_sparse_correlation(
     negative_fraction=0.2,
     random_state=None,
 ):
-    """Create a sparse positive semidefinite correlation matrix as a pandas
-    dataframe.
+    """Create a sparse positive definite correlation matrix.
+
+    Off-diagonal correlation coefficients are rescaled when necessary to
+    ensure positive definiteness.
 
     Args:
         n_taxa (int): Number of taxa. Default 100.
         density (float): Fraction of possible edges to create. Default 0.05.
-        correlation_range (tuple[float, float]): Minimum and maximum edge
-            weights. Default (0.2, 0.6).
+        correlation_range (tuple[float, float]): Range from which
+            correlation magnitudes are initially sampled, before rescaling.
+            Defaults to (0.2, 0.6).
         negative_fraction (float): Fraction of edges with a negative weight.
             Default 0.2.
         random_state (int, optional): Seed used for reproducible random
             generation. If None, fresh entropy is used. Default None.
 
     Raises:
-        `ValueError`: Raises error if n_taxa is not a positive integer.
-        `ValueError`: Raises error if density or negative_fraction is not
-                between 0 and 1.
-        `ValueError`: Raises error if correlation_range is invalid.
-        `ValueError`: Raises error if random_state is not an integer or
-                None.
+        `ValueError`: Raises error if n_taxa is not a positive integer, if
+                density or negative_fraction is not between 0 and 1, if
+                correlation_range is invalid and if random_state is not an
+                integer or None
 
     Returns:
-        pd.DataFrame: Sparse positive semidefinite correlation matrix with
-            OTUs in rows and columns.
+        pd.DataFrame: Sparse positive definite correlation matrix with OTUs
+            in rows and columns.
     """
     # n_taxa check
     if not isinstance(n_taxa, int) or n_taxa <= 0:
@@ -181,7 +183,7 @@ def create_sparse_correlation(
 
 
 def create_sparse_block_correlation(
-    block_sizes=[15, 20],
+    block_sizes=(15, 20),
     within_density=0.5,
     between_density=0.02,
     correlation_range=(0.2, 0.6),
@@ -190,21 +192,26 @@ def create_sparse_block_correlation(
     """Create a sparse positive semidefinite block correlation matrix.
 
     Edges are sampled using different probabilities within and between
-    communities. The function also returns the community of each OTU.
+    communities. The function also returns the community of each OTU. Off-
+    diagonal correlation coefficients are rescaled when necessary to ensure
+    that the correlation matrix is positive definite.
 
     Args:
         block_sizes (list[int]): Number of taxa in each community. Defaults
-            to [15, 20].
+            to (15, 20).
         within_density (float): Probability of creating an edge between taxa
             belonging to the same community. Defaults to 0.5.
         between_density (float): Probability of creating an edge between
             taxa belonging to different communities. Defaults to 0.02.
+        correlation_range (tuple[float, float]): Range from which nonzero
+            correlation coefficients are initially sampled, before
+            rescaling. Defaults to (0.2, 0.6).
         random_state (int, optional): Seed used for reproducible random
             generation. If None, fresh entropy is used. Defaults to None.
 
     Raises:
-        `ValueError`: If densities, block sizes, or random_state are
-                invalid.
+        `ValueError`: If block_sizes, within_density, between_density,
+                correlation_range or random_state are invalid.
 
     Returns:
         tuple[pd.DataFrame, np.ndarray]: Correlation matrix and community
@@ -301,35 +308,39 @@ def create_latent_factor_correlation(
 ):
     """Generate a correlation matrix using a latent factor model.
 
-    The correlation matrix is positive definite by construction,
-    provided that the explained variance is strictly smaller than one.
+    The correlation matrix is constructed as C = L @ L.T + D, where L is the
+    factor loading matrix and D is the diagonal matrix of independent
+    residual variances.
+
+    The resulting correlation matrix has a unit diagonal and is positive
+    definite by construction, provided that the variance explained by the
+    latent factors is strictly smaller than one.
 
     Args:
         community_blocks (list of int): Number of OTUs in each community.
         n_factors (int, optional): Number of latent factors per community.
             Defaults to 5.
-        within_factor_density (float, optional): Probability of assigning
-            an internal factor to an OTU. Defaults to 0.3.
+        within_factor_density (float, optional): Probability of assigning an
+            internal factor to an OTU. Defaults to 0.3.
         between_factor_density (float, optional): Probability of assigning
             an external factor to an OTU. Defaults to 0.02.
         between_factor_strength (float, optional): Relative strength of
             external factors compared to internal factors before
             normalization. Defaults to 0.3.
-        factor_strength_range (tuple, optional): Range of the fraction
-            of variance explained by latent factors. Values must belong
-            to [0, 1). Defaults to (0.5, 0.9).
-        negative_fraction (float, optional): Probability of assigning
-            a negative coefficient to a latent factor. Defaults to 0.0.
-        ensure_internal_factor (bool, optional): Ensure that each OTU
-            is assigned at least one factor from its own community.
-            Defaults to True.
+        factor_strength_range (tuple, optional): Range of the fraction of
+            variance explained by latent factors. Values must belong to [0,
+            1). Defaults to (0.5, 0.9).
+        negative_fraction (float, optional): Probability of assigning a
+            negative coefficient to a latent factor. Defaults to 0.0.
+        ensure_internal_factor (bool, optional): Ensure that each OTU is
+            assigned at least one factor from its own community. Defaults to
+            True.
         random_seed (int or None, optional): Random seed for
             reproducibility. Defaults to None.
 
     Returns:
-        tuple of numpy.ndarray:
-            C: Symmetric positive definite correlation matrix.
-            membership: Community index assigned to each OTU.
+        tuple[pd.DataFrame, np.ndarray]: Correlation matrix with OTUs as
+            rows and columns, and community membership of each OTU.
     """
     # Validate input parameters
     if len(community_blocks) == 0:
@@ -434,11 +445,10 @@ def simulate_absolute_abundances_ground_truth(
     taxa_var_abundance=0.5,
     random_state=None,
 ):
-    """Simulate absolute abundances from a multivariate log-normal
-    distribution.
+    """Simulate multivariate log-normal absolute abundances.
 
-    The function first generates a multivariate normal vector for each
-    sample:
+    The function first generates a fixed median abundance for each taxon
+    from a log-normal distribution:
 
     M_i ~ LogNormal(log(mean_abundance), taxa_var_abundance)
 
@@ -477,17 +487,8 @@ def simulate_absolute_abundances_ground_truth(
         taxa_var_abundance (float): Variance on the log scale used to
             generate stable differences in median abundance between taxa.
             Default 0.5.
-
-    Raises:
-        `ValueError`: Raises error if correlation_matrix is not a symmetric
-                square DataFrame with each element on the diagonal equal to
-                one.
-        `ValueError`: Raises error if n_sample is not a positive integer.
-        `ValueError`: Raises error if mean_abundance is not positive.
-        `ValueError`: Raises error if var_abundance is negative.
-        `ValueError`: Raises error if taxa_var_abundance is negative.
-        `ValueError`: Raises error if random_state is not an integer or
-                None.
+        ValueError: If correlation_matrix is not a square, symmetric,
+            positive semidefinite DataFrame with unit diagonal.
 
     Returns:
         pd.DataFrame: Float abundance matrix with samples in rows and OTUs
@@ -634,7 +635,9 @@ def simulate_sequencing(
 
     sequencing_counts = []
 
-    for depth, sample_probabilities in zip(depths, relative_values):
+    for depth, sample_probabilities in zip(
+        depths, relative_values, strict=True
+    ):
         counts = rng.multinomial(depth, sample_probabilities)
         sequencing_counts.append(counts)
 

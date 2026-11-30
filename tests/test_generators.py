@@ -1,29 +1,29 @@
+"""Tests for synthetic correlation and abundance generators."""
+
 import numpy as np
 import pandas as pd
 import pandas.testing as pdt
-
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-import pytest
 
+from metagenomes_simulation.generators import (
+    create_block_correlation,
+    create_latent_factor_correlation,
+    create_sparse_block_correlation,
+    create_sparse_correlation,
+    generate_gaussian_noise,
+    simulate_absolute_abundances_ground_truth,
+    simulate_sequencing,
+)
 from metagenomes_simulation.network import (
     create_network_from_correlation_matrix,
     network_density,
 )
 
-from metagenomes_simulation.generators import (
-    create_block_correlation,
-    create_sparse_correlation,
-    create_sparse_block_correlation,
-    create_latent_factor_correlation,
-    simulate_absolute_abundances_ground_truth,
-    simulate_sequencing,
-    generate_gaussian_noise,
-)
-
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_block_correlation
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_create_block_correlation_work_correctly():
@@ -147,8 +147,7 @@ def test_create_block_correlation_error_negative_between_correlation():
 
 
 def test_create_block_correlation_error_between_bigger_than_within():
-    """This tests that a between correlation bigger than
-    within correlation raises an error.
+    """Test between_correlation bigger than within corr raises an error.
 
     GIVEN: a between correlation over within correlation
     WHEN: I create the block correlation matrix
@@ -202,9 +201,9 @@ def test_create_block_correlation_error_non_integer_block_size():
         create_block_correlation([3, 2.5], 0.4, 0.1)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_sparse_correlation
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_create_sparse_correlation_returns_dataframe_with_expected_shape():
@@ -388,9 +387,9 @@ def test_create_sparse_correlation_error_invalid_random_state():
         create_sparse_correlation(random_state=12.5)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_sparse_block_correlation
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_create_sparse_block_correlation_returns_expected_shape():
@@ -614,9 +613,9 @@ def test_create_sparse_block_correlation_error_invalid_inputs(
         create_sparse_block_correlation(**invalid_arguments)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST simulate_absolute_abundances_ground_truth
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_simulate_absolute_abundances_ground_truth_work_correctly():
@@ -661,8 +660,7 @@ def test_simulate_absolute_abundances_ground_truth_reproducible():
 
 
 def test_simulate_absolute_abundances_ground_truth_zero_variance():
-    """This tests absolute abundance simulation with both variances equal to
-    zero.
+    """Tests absolute abundance simulation with both variances equal zero.
 
     GIVEN: a valid correlation matrix and
         both abundance variances equal to zero
@@ -688,8 +686,7 @@ def test_simulate_absolute_abundances_ground_truth_zero_variance():
 
 
 def test_simulate_absolute_abundances_ground_truth_var_between_taxa():
-    """This tests abundance between taxa is stable for zero variance between
-    sample and positive variance between taxa.
+    """Test stable differences in abundance between taxa.
 
     GIVEN: positive between-taxa variance and zero variation between samples
     WHEN: I simulate absolute abundances
@@ -886,9 +883,9 @@ def test_simulate_absolute_abundances_ground_truth_invalid_random_state():
         )
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST simulate_sequencing
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_simulate_sequencing_work_correctly():
@@ -945,8 +942,7 @@ def test_simulate_sequencing_poisson_depth():
 
 
 def test_simulate_sequencing_rows_sum_to_sequencing_depth():
-    """This tests that every sequencing sample fluctuate around the
-    requested number of counts.
+    """Test that sequencing depths fluctuate around the requested mean.
 
     GIVEN: absolute abundances for 1000 samples
     WHEN: I simulate sequencing sequencing with a mean depth of 1000
@@ -1133,9 +1129,9 @@ def test_simulate_sequencing_error_zero_total_abundance():
         simulate_sequencing(absolute_abundance_matrix)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST generate_gaussian_noise
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_generate_gaussian_noise_output_has_same_shape():
@@ -1246,9 +1242,9 @@ def test_generate_gaussian_noise_keep_index_and_column_preserved():
     pdt.assert_index_equal(otu_noise.columns, otu_df_raw.columns)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST create_latent_factor_correlation
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_create_latent_factor_correlation_matrix_shape():

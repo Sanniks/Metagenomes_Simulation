@@ -1,6 +1,9 @@
-from metagenomes_simulation.pipeline import simulate_metagenomes_pipeline
+"""Tests for the metagenomics simulation pipeline."""
+
 import numpy as np
 import pytest
+
+from metagenomes_simulation.pipeline import simulate_metagenomes_pipeline
 
 parameters = {
     # Ground truth parameters
@@ -36,12 +39,13 @@ parameters = {
 # Execute pipeline only once
 @pytest.fixture(scope="module")
 def pipeline_result():
+    """Run a simulation only once so that other test may use it."""
     return simulate_metagenomes_pipeline(**parameters)
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST simulate_metagenomes_pipeline
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_simulate_metagenomes_pipeline_expected_keys(pipeline_result):

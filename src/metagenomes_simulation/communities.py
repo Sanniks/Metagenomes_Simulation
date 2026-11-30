@@ -1,5 +1,7 @@
-import leidenalg
+"""Detect and compare network community structures."""
+
 import igraph as ig
+import leidenalg
 
 
 def community_louvain(graph, weight_enabled=False):
@@ -172,10 +174,9 @@ def compare_communities(
             obtained from the reconstructed network.
         ground_truth_community_memberships (list[int]): True community
             labels of the ground truth network.
-        remove_none (Bool, optional): f C{remove_none} is C{False}, a
-            C{None} entry in either C{comm1} or C{comm2} will result in an
-            exception. If C{remove_none} is C{True}, C{None} values are
-            filtered away and only the remaining lists are compared.
+        remove_none (bool, optional): If True, exclude nodes with None
+            membership in either partition. If False, missing membership
+            values raise an exception. Defaults to True.
 
     Returns:
         dict[str, float]: Community comparison metrics: - vi: Variation of
@@ -185,7 +186,6 @@ def compare_communities(
             node ordering. Nodes with missing community labels (None) are
             excluded.
     """
-
     vi = ig.compare_communities(
         ground_truth_community_memberships,
         observed_community_memberships,

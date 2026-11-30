@@ -1,5 +1,7 @@
-import pandas as pd
+"""Normalize microbial abundances and handle compositional data."""
+
 import numpy as np
+import pandas as pd
 from scipy.stats import entropy
 
 
@@ -17,7 +19,6 @@ def effective_number_of_otus(otu_df):
         np.ndarray: Effective number of OTUs for each sample. Samples with
             zero total abundance return NaN.
     """
-
     return np.exp(entropy(otu_df.to_numpy(), axis=1))
 
 
@@ -46,7 +47,6 @@ def normalize_and_substitute_zeros(otu_df, delta=None):
         `ValueError`: If any abundance is negative or a sample has total
                 abundance equal to zero after constant OTUs are removed.
     """
-
     otu_cleaned = remove_constant_otus(otu_df)
     values = otu_cleaned.to_numpy(dtype=float, copy=True)
     if np.any(values < 0):
@@ -87,7 +87,6 @@ def remove_constant_otus(otu_df):
     Returns:
         pd.DataFrame: OTU table without constant columns.
     """
-
     # Count how many different values each OTU column has
     return otu_df.loc[:, (otu_df != otu_df.iloc[0]).any()]
 
@@ -117,13 +116,12 @@ def absolute_to_relative_abundance(otu_df):
 
 
 def absolute_to_clr_abundance(otu_df, delta=None):
-    """Transform a dataframe with absolute abundances into centered log-ratio
-    abundances.
+    """Transform absolute abundances using the centered log-ratio.
 
-    If a OTU has sample abundance equal to zero, it substitute it with 0.65
-    to make it negligible after log (value used in the Correlation-Biases-
-    on-Metagenomics-Data repo). This could be a parameter to study for the
-    bias
+    Constant OTUs are removed and zero abundances are handled using
+    multiplicative replacement. The natural logarithm of each proportion is
+    then centered by subtracting the mean logarithm of the corresponding
+    sample.
 
     Args:
         otu_df (pd.DataFrame): Input Dataframe.

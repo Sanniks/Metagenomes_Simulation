@@ -1,12 +1,14 @@
+"""Tests for simulation configuration and experiment execution."""
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from metagenomes_simulation.experiment import (
     build_experiment_grid,
-    run_simulation,
-    run_parameter_sweep,
     concatenate_results,
+    run_parameter_sweep,
+    run_simulation,
 )
 
 parameters = {
@@ -19,34 +21,29 @@ parameters = {
     "factor_strength_range": (0.5, 0.9),
     "negative_fraction": 0.2,
     "ensure_internal_factor": True,
-
     # Abundance parameters
     "n_sample": 50,
     "mean_abundance": 1.0,
     "var_abundance": 0.1,
     "taxa_var_abundance": 0.5,
-
     # Sequencing parameters
     "sequencing_depth": 1000,
-
     # Analysis parameters
     "thresholds": np.array([0.1, 0.3, 0.5]),
     "threshold_mode": "positive",
     "binary_network": True,
     "community_algorithms": ("louvain",),
-
     # SparCC parameters
     "sparcc_threshold": 0.1,
     "sparcc_x_iter": 2,
     "sparcc_n_iter": 2,
-
     # Computational parameters
     "random_seed": 1234,
 }
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST build_experiment_grid
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_build_experiment_grid_size():
@@ -115,7 +112,9 @@ def test_build_experiment_grid_reproducibility():
 
     assert len(configurations_1) == len(configurations_2)
 
-    for config_1, config_2 in zip(configurations_1, configurations_2):
+    for config_1, config_2 in zip(
+        configurations_1, configurations_2, strict=True
+    ):
         assert config_1.keys() == config_2.keys()
 
         for key in config_1:
@@ -148,13 +147,14 @@ def test_build_experiment_grid_invalid_iterations():
         )
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST run_simulation
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 @pytest.fixture(scope="module")
 def simulation_result():
+    """Run a simulation once to be used by other tests."""
     return run_simulation(parameters)
 
 
@@ -215,9 +215,9 @@ def test_run_simulation_summary_metrics(simulation_result):
     assert 0 <= metrics["sparcc_fallback_count"] <= metrics["sparcc_n_iter"]
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST run_parameter_sweep
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_run_parameter_sweep_without_concatenate():
@@ -305,9 +305,9 @@ def test_run_parameter_sweep_with_concatenate():
         assert count == 2
 
 
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 # TEST concatenate_results
-# --------------------------------------------------------------------------------------------
+# -----------------------------------------
 
 
 def test_concatenate_results_work_correctly():

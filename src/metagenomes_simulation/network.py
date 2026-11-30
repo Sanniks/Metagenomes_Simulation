@@ -1,6 +1,8 @@
+"""Construct and analyze microbial correlation networks."""
+
+import igraph as ig
 import numpy as np
 import pandas as pd
-import igraph as ig
 
 from metagenomes_simulation.communities import find_communities
 
@@ -18,7 +20,8 @@ def create_network_from_correlation_matrix(
 ):
     """Create an igraph network from a correlation matrix.
 
-    It also removes all edges of weigth lower than the threshold.
+    It also removes all edges of weigth lower than the threshold, depending
+    on the threshold mode.
 
     Args:
         correlation_matrix (pd.DataFrame): Matrix containing the correlation
@@ -30,6 +33,12 @@ def create_network_from_correlation_matrix(
         binary_network (bool, optional): All edges above the threshold have
             weigth 1 instead of the correlation coefficient. Defaults to
             False.
+        threshold_mode (str, optional): Criterion used to retain edges.
+            "absolute" retains correlations with magnitude greater than or
+            equal to the threshold. "positive" retains positive correlations
+            greater than or equal to the threshold. "negative" retains
+            negative correlations smaller than or equal to the negative
+            threshold. Defaults to "absolute".
 
     Returns:
         ig.Graph: igraph network built from the correlation matrix.
@@ -200,13 +209,13 @@ def average_clustering(graph, weight_enabled=False):
         # Use weighted clustering if weights are provided
         weights = [abs(weight) for weight in graph.es["weight"]]
 
-        avr_clustering = graph.transitivity_avglocal_undirected(
+        mean_clustering = graph.transitivity_avglocal_undirected(
             weights=weights, mode="zero"
         )
     else:
-        avr_clustering = graph.transitivity_avglocal_undirected(mode="zero")
+        mean_clustering = graph.transitivity_avglocal_undirected(mode="zero")
 
-    return avr_clustering
+    return mean_clustering
 
 
 def number_of_connected_components(graph):
@@ -231,7 +240,8 @@ def largest_connected_component(graph):
         graph (ig.Graph): Input graph
 
     Returns:
-        ig.Graph: Largest connected component as a subgraph
+        ig.Graph or None: Largest connected component as a subgraph, or None
+            if the input graph is empty.
     """
     if number_of_nodes(graph) == 0:
         return None
