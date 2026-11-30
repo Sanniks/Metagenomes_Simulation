@@ -21,6 +21,34 @@ python -m pip install -e .
 
 Python 3.10 or later is required.
 
+## Command-Line Interface
+
+The package provides a command-line interface for running independent parameter sweeps defined in a YAML configuration file.
+
+To run the default experiment configuration:
+
+```bash
+metagenomes_simulation
+```
+
+To specify a custom configuration, the number of parallel processes, and the output directory:
+
+```bash
+metagenomes_simulation --config config.yaml --num-processes 4 --output results
+```
+
+The configuration file defines the baseline simulation parameters, sweep parameters, number of iterations, and starting seed.
+
+Each parameter is swept independently while keeping the remaining parameters fixed at their baseline values.
+
+Simulation results are automatically stored in separate experiment directories. Interrupted experiments can be resumed by executing the same command with the same configuration and output directory.
+
+To display the available command-line options:
+
+```bash
+metagenomes_simulation --help
+```
+
 ## Project Goals
 
 - Simulate realistic correlation matrices, considered as ground truth, from which we simulate the abundances.
@@ -129,7 +157,7 @@ docs/           Sphinx documentation
 Install the testing dependencies:
 
 ```bash
-python -m pip install -e ".[test]"
+python -m pip install -e ".[dev]"
 ```
 
 Run the tests:
@@ -145,7 +173,7 @@ pytest --cov=metagenomes_simulation --cov-report=term-missing --cov-report=html
 ```
 
 Continuous integration is configured through GitHub Actions,
-with automated testing on Python 3.10, 3.11, and 3.12.
+with automated testing on Python 3.12.
 
 ## License
 
