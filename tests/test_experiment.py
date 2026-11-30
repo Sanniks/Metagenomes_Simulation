@@ -493,6 +493,7 @@ def test_run_parameter_sweep_resume(tmp_path, experiment_parameters):
     for result, configuration in zip(results, configurations, strict=True):
         assert Storage._parameters_equal(result["parameters"], configuration)
 
+
 def test_run_parameter_sweep_incompatible_storage(
     tmp_path, experiment_parameters
 ):
