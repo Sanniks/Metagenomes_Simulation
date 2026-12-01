@@ -57,6 +57,8 @@ metagenomes_simulation --help
 
 ### Command-Line Options
 
+Before starting the experiment, the CLI displays a summary of the execution settings, baseline parameters, parameter sweeps, and total number of simulations.
+
 | Argument | Description | Default |
 | --- | --- | --- |
 | `--config`, `-c` | Path to the YAML configuration file | `config.yaml` |
@@ -66,6 +68,8 @@ metagenomes_simulation --help
 | `--dpi` | Resolution of the saved figures | `100` |
 | `--version`, `-v` | Display the installed package version | — |
 | `--help`, `-h` | Display the available options | — |
+| `--yes`, `-y` | Skip interactive experiment confirmation | Disabled |
+| `--force` | Create new experiment checkpoints without reusing existing results | Disabled |
 
 ### Configuration File
 
@@ -105,6 +109,12 @@ baseline_parameters:
   sparcc_n_iter: 20
 
 sweep_parameters:
+  community_blocks:
+    - [10, 10, 10]
+    - [20, 20, 20]
+    - [50, 50, 50]
+    - [100, 100, 100]
+
   n_sample: [50, 100, 200, 500]
   n_factors: [1, 2, 3, 5, 10]
   sequencing_depth: [1000, 5000, 10000]
@@ -116,6 +126,8 @@ starting_seed: 1234
 Each parameter is swept independently while keeping the remaining parameters fixed at their baseline values.
 
 Each parameter value is evaluated over multiple simulation iterations. The same set of generated random seeds is used across the values of each parameter sweep.
+
+The dimensionality of the simulated microbial communities can be investigated by varying community_blocks. For this parameter sweep, results are visualized as a function of the total number of OTUs.
 
 ### Storage and Checkpointing
 
@@ -130,6 +142,8 @@ Each experiment contains:
 Completed simulations are saved progressively. Interrupted experiments can be resumed by executing the same command with the same configuration and output directory.
 
 Existing simulation results are recovered from storage, and only missing simulations are executed.
+When multiple compatible checkpoints are available, the most recently updated experiment is recovered.
+The `--force` option creates a new experiment directory while preserving previously saved results.
 
 The output directory is organized as follows:
 
@@ -154,15 +168,36 @@ results/
 
 When the `--plot` option is enabled, figures are automatically generated after each parameter sweep.
 
-The available visualizations include:
+The available visualizations are organized into four categories:
 
-- Correlation reconstruction metrics as a function of the experimental parameter.
-- Network reconstruction metrics as a function of the correlation threshold.
-- Network reconstruction heatmaps across experimental parameter values and correlation thresholds.
+#### Ground-truth diagnostics
+
+- Root mean square (RMS) of ground-truth correlations.
+- Ground-truth network density.
+- Fraction of negative ground-truth correlations.
+- Effective number of OTUs in ground-truth and observed abundance compositions.
+
+#### Correlation reconstruction
+
+- Bias.
+- Mean Absolute Error (MAE).
+- Root Mean Square Error (RMSE).
+- Normalized Root Mean Square Error (NRMSE).
+
+#### Network reconstruction
+
+- Reconstruction metrics as a function of the correlation threshold.
+- Heatmaps across experimental parameter values and correlation thresholds.
+- Maximum mean F1 score.
+- Optimal correlation threshold maximizing the mean F1 score.
+- F1 improvement over the complete-network baseline.
+
+#### Community reconstruction
+
 - Community reconstruction metrics as a function of the correlation threshold.
-- Community reconstruction heatmaps for different community detection algorithms.
+- Heatmaps for different community detection algorithms.
 
-Curves display the mean and standard deviation of the selected metric across simulation iterations. Heatmaps display mean reconstruction performance.
+Where applicable, curves display the mean and standard deviation across simulation iterations. Optimal thresholds are selected by maximizing the mean F1 score across replicates.
 
 Figures are saved in PNG format, with a configurable resolution.
 
