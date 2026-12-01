@@ -54,5 +54,12 @@ sweep_parameters:
   # Sequencing
   sequencing_depth: [500, 1000, 5000, 10000, 50000, 100000]
 
+  community_blocks:
+    - [10, 10, 10]
+    - [20, 20, 20]
+    - [30, 30, 30]
+    - [50, 50, 50]
+    - [100, 100, 100]
+    - [200, 200, 200]
 n_iterations: 30
 starting_seed: 1234
