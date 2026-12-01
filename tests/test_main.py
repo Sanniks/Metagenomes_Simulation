@@ -3,7 +3,12 @@
 import pytest
 import yaml
 
-from metagenomes_simulation.__main__ import main, parse_args, run_sweeps
+from metagenomes_simulation.__main__ import (
+    display_experiment_summary,
+    main,
+    parse_args,
+    run_sweeps,
+)
 from metagenomes_simulation.storage import Storage
 
 
@@ -63,6 +68,8 @@ def test_parse_args_defaults():
     assert args.output == "results"
     assert args.plot is False
     assert args.dpi == 100
+    assert args.force is False
+    assert args.yes is False
 
 
 def test_parse_args_custom():
@@ -84,6 +91,8 @@ def test_parse_args_custom():
             "--plot",
             "--dpi",
             "20",
+            "--force",
+            "-y",
         ]
     )
 
@@ -92,6 +101,8 @@ def test_parse_args_custom():
     assert args.output == "output_test"
     assert args.plot is True
     assert args.dpi == 20
+    assert args.force is True
+    assert args.yes is True
 
 
 def test_parse_args_unknown():
@@ -121,7 +132,6 @@ def test_run_sweeps(tmp_path, config):
     run_sweeps(config, num_processes=1, output=tmp_path)
 
     for name, values in config["sweep_parameters"].items():
-
         # Verify it creates the result folder
         topic_path = tmp_path / name
         assert topic_path.is_dir()
@@ -148,6 +158,56 @@ def test_run_sweeps(tmp_path, config):
                 result = storage.get(f"simulation_{simulation_id}")
 
                 assert result["parameters"][name] == value
+
+
+def test_run_sweeps_force(tmp_path, config):
+    """Test forced execution of a new parameter sweep.
+
+    GIVEN: an existing experiment with saved simulations
+    WHEN: I execute the same sweep with force=True
+    THEN: a new experiment is created and old results are preserved
+    """
+    config["sweep_parameters"] = {
+        "n_sample": [20],
+    }
+    config["n_iterations"] = 1
+
+    run_sweeps(
+        config,
+        num_processes=1,
+        output=tmp_path,
+    )
+
+    topic_path = tmp_path / "n_sample"
+
+    old_path = next(topic_path.iterdir())
+    old_storage = Storage.from_path(old_path)
+
+    old_result = old_storage.get("simulation_0")
+
+    run_sweeps(
+        config,
+        num_processes=1,
+        output=tmp_path,
+        force=True,
+    )
+
+    paths = list(topic_path.iterdir())
+
+    assert len(paths) == 2
+    assert old_path in paths
+
+    new_path = next(path for path in paths if path != old_path)
+
+    new_storage = Storage.from_path(new_path)
+
+    assert old_storage.has("simulation_0")
+    assert new_storage.has("simulation_0")
+
+    assert (
+        old_storage.get("simulation_0")["parameters"]
+        == (old_result["parameters"])
+    )
 
 
 # -----------------------------------------
@@ -181,6 +241,7 @@ def test_main(tmp_path, config):
             "--plot",
             "--dpi",
             "50",
+            "-y",
         ]
     )
     assert output_path.is_dir()
@@ -196,3 +257,34 @@ def test_main(tmp_path, config):
 
         assert figures_path.is_dir()
         assert (figures_path / "correlation" / "rmse.png").is_file()
+
+
+# -----------------------------------------
+# TEST display_experiment_summary
+# -----------------------------------------
+
+
+def test_display_experiment_summary(config, capsys):
+    """Test the display of the experiment configuration.
+
+    GIVEN: an experiment configuration and command-line arguments
+    WHEN: I display the experiment summary
+    THEN: execution settings and simulation parameters are printed
+    """
+    parser = parse_args()
+    args = parser.parse_args(["--plot", "--force"])
+
+    display_experiment_summary(config, args)
+
+    output = capsys.readouterr().out
+
+    assert "EXECUTION SETTINGS" in output
+    assert "BASELINE PARAMETERS" in output
+    assert "PARAMETER SWEEPS" in output
+    assert "Total simulations" in output
+
+    for name in config["baseline_parameters"]:
+        assert name in output
+
+    for name in config["sweep_parameters"]:
+        assert name in output

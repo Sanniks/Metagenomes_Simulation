@@ -52,6 +52,7 @@ def test_storage_metadata(tmp_path):
         "created_at",
         "updated_at",
         "parameters",
+        "package_version",
     }
 
     assert set(storage.metadata) == expected_keys
@@ -280,3 +281,65 @@ def test_storage_info(tmp_path, capsys):
     assert "Metadata:" in output
     assert "dimensionality" in output
     assert "test" in output
+
+
+def test_storage_force_new(tmp_path):
+    """Test the forced creation of a new checkpoint.
+
+    GIVEN: an existing checkpoint with saved results
+    WHEN: I create a Storage object with force_new=True
+    THEN: a new checkpoint is created without deleting old results
+    """
+    storage_1 = Storage(
+        topic="dimensionality", parameters=parameters, root=tmp_path
+    )
+
+    storage_1.save("result", 20)
+
+    storage_2 = Storage(
+        topic="dimensionality",
+        parameters=parameters,
+        root=tmp_path,
+        force_new=True,
+    )
+
+    assert storage_1.path != storage_2.path
+    assert storage_1.path.is_dir()
+    assert storage_2.path.is_dir()
+    assert storage_1.get("result") == 20
+    assert not storage_2.has("result")
+
+
+def test_storage_resume_latest(tmp_path):
+    """Test the recovery of the most recent checkpoint.
+
+    GIVEN: two checkpoints with identical parameters
+    WHEN: I initialize Storage without forcing a new checkpoint
+    THEN: the most recently updated checkpoint is recovered
+    """
+    storage_1 = Storage(
+        topic="dimensionality",
+        parameters=parameters,
+        root=tmp_path,
+    )
+
+    storage_2 = Storage(
+        topic="dimensionality",
+        parameters=parameters,
+        root=tmp_path,
+        force_new=True,
+    )
+
+    storage_1.metadata["updated_at"] = "2026-01-02T10:00:00+00:00"
+    storage_2.metadata["updated_at"] = "2026-01-01T10:00:00+00:00"
+
+    storage_1._save_metadata()
+    storage_2._save_metadata()
+
+    recovered_storage = Storage(
+        topic="dimensionality",
+        parameters=parameters,
+        root=tmp_path,
+    )
+
+    assert recovered_storage.path == storage_1.path
