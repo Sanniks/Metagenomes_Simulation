@@ -14,17 +14,21 @@ interaction is present.
 Project Goal
 ------------
 
-The main goal is to identify how the construction of the
-analysis dataset introduces bias in microbial association networks.
+The main goal is to investigate how microbial correlation
+networks inferred from metagenomic sequencing data are
+affected by data generation and analysis choices.
 
-In particular, the project compares the effect of:
+In particular, the project investigates the effect of:
 
+* latent-factor correlation structures;
+* microbial community dimensionality;
+* sample size;
+* abundance variability;
+* sequencing depth;
 * abundance normalization;
-* compositional constraints;
-* noise added to real data;
-* increased sparsity;
-* correlation method selection;
-* threshold selection during network construction.
+* correlation estimation methods;
+* correlation threshold selection;
+* community detection algorithms.
 
 Scientific Context
 ------------------
@@ -73,6 +77,9 @@ The complete simulation and analysis workflow is:
 10. Compare the detected communities with the ground-truth memberships.
 11. Analyze the reconstruction metrics across different experimental
     conditions.
+12. Evaluate reconstruction performance relative to baseline metrics.
+13. Identify optimal correlation thresholds across simulation replicates.
+14. Generate and save experiment diagnostics and reconstruction figures.
 
 Repository Structure
 --------------------

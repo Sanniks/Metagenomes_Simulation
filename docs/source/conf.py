@@ -3,13 +3,16 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+from metagenomes_simulation import __version__
+
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = "Metagenomes Simulation"
 copyright = "2026, Carlo Mattia Lovecchio"
 author = "Carlo Mattia Lovecchio"
-release = "0.4.0"
+release = __version__
+version = __version__
 master_doc = "index"
 
 # -- General configuration ---------------------------------------------------
