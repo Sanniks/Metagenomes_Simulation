@@ -260,7 +260,6 @@ def create_sparse_block_correlation(
 
     for i in range(n_taxa):
         for j in range(i + 1, n_taxa):
-
             same_community = (
                 correlation_memberships[i] == correlation_memberships[j]
             )
@@ -377,9 +376,7 @@ def create_latent_factor_correlation(
     L = np.zeros((n_otu, n_communities * n_factors))
 
     for i in range(n_otu):
-
         for community in range(n_communities):
-
             # Select factor density and strength
             if membership[i] == community:
                 density = within_factor_density
@@ -390,9 +387,7 @@ def create_latent_factor_correlation(
 
             # Assign latent factors
             for j in range(n_factors):
-
                 if rng.random() < density:
-
                     loading = rng.uniform(0.5, 1) * strength
 
                     if rng.random() < negative_fraction:
