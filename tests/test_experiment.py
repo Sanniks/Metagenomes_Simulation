@@ -6,9 +6,13 @@ import pytest
 
 from metagenomes_simulation.experiment import (
     build_experiment_grid,
+    compute_ground_truth_diagnostics,
     concatenate_results,
     run_parameter_sweep,
     run_simulation,
+)
+from metagenomes_simulation.network import (
+    create_network_from_correlation_matrix,
 )
 from metagenomes_simulation.storage import Storage
 
@@ -216,6 +220,8 @@ def test_run_simulation_summary_metrics(simulation_result):
     tol = 1e-10
     metrics = simulation_result["simulation_metrics"]
     n_taxa = sum(parameters["community_blocks"])
+
+    assert metrics["n_otu"] == n_taxa
 
     for key in ["n_eff_ground_truth_mean", "n_eff_observed_mean"]:
         assert 1 - tol <= metrics[key] <= n_taxa + tol
@@ -519,3 +525,47 @@ def test_run_parameter_sweep_incompatible_storage(
             **different_parameters,
             storage=storage,
         )
+
+
+# -----------------------------------------
+# TEST compute_ground_truth
+# -----------------------------------------
+
+
+def test_compute_ground_truth_diagnostics():
+    """Test the computation of ground-truth diagnostics.
+
+    GIVEN: a known correlation matrix and its network
+    WHEN: I compute the ground-truth diagnostics
+    THEN: the expected metric values are returned
+    """
+    correlation = pd.DataFrame(
+        [
+            [1.0, 0.5, -0.25],
+            [0.5, 1.0, 0.0],
+            [-0.25, 0.0, 1.0],
+        ],
+        index=["A", "B", "C"],
+        columns=["A", "B", "C"],
+    )
+
+    network = create_network_from_correlation_matrix(
+        correlation,
+        threshold=1e-10,
+        threshold_mode="positive",
+        binary_network=True,
+    )
+
+    metrics = compute_ground_truth_diagnostics(correlation, network)
+
+    assert metrics["ground_truth_correlation_rms"] == (
+        pytest.approx(np.sqrt(0.3125 / 3))
+    )
+    assert metrics["ground_truth_correlation_mean"] == (
+        pytest.approx(0.25 / 3)
+    )
+    assert metrics["ground_truth_correlation_mean_absolute"] == (
+        pytest.approx(0.75 / 3)
+    )
+    assert metrics["ground_truth_negative_fraction"] == (pytest.approx(1 / 3))
+    assert metrics["ground_truth_network_density"] == (pytest.approx(1 / 3))

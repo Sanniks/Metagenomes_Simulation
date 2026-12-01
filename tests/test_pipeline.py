@@ -230,3 +230,17 @@ def test_simulate_metagenomes_pipeline_metrics_dimensions(pipeline_result):
     assert len(pipeline_result["community_metrics"]) == (
         n_methods * n_thresholds * n_algorithms
     )
+
+
+def test_simulate_metagenomes_pipeline_delta_f1(pipeline_result):
+    """Test the improvement over the complete network baseline.
+
+    GIVEN: network reconstruction scores and their baseline
+    WHEN: I retrieve the F1 improvement
+    THEN: it equals the difference between F1 and baseline
+    """
+    metrics = pipeline_result["network_metrics"]
+
+    np.testing.assert_allclose(
+        metrics["delta_f1"], metrics["f1"] - metrics["f1_baseline"]
+    )

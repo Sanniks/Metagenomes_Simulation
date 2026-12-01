@@ -204,9 +204,8 @@ def test_run_sweeps_force(tmp_path, config):
     assert old_storage.has("simulation_0")
     assert new_storage.has("simulation_0")
 
-    assert (
-        old_storage.get("simulation_0")["parameters"]
-        == (old_result["parameters"])
+    assert old_storage.get("simulation_0")["parameters"] == (
+        old_result["parameters"]
     )
 
 
