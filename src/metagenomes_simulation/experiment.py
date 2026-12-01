@@ -8,6 +8,8 @@ import pandas as pd
 from pathos.multiprocessing import ProcessingPool as Pool
 from tqdm.auto import tqdm
 
+from metagenomes_simulation.network import network_density
+
 multiprocess.set_start_method("spawn", force=True)
 
 
@@ -46,7 +48,6 @@ def build_experiment_grid(
     configurations = []
 
     for value, seed in product(parameter_values, seeds):
-
         parameters = {
             **baseline_parameters,
             parameter_name: value,
@@ -75,7 +76,6 @@ def concatenate_results(results):
     simulation_metrics = []
 
     for simulation_id, result in enumerate(results):
-
         seed = result["parameters"]["random_seed"]
 
         error_values.append(
@@ -115,6 +115,36 @@ def concatenate_results(results):
     }
 
 
+def compute_ground_truth_diagnostics(
+    correlation_ground_truth,
+    ground_truth_network,
+):
+    """Compute diagnostic metrics of the ground truth.
+
+    Args:
+        correlation_ground_truth (pd.DataFrame): Ground-truth correlation
+            matrix.
+        ground_truth_network (ig.Graph): Ground-truth network.
+
+    Returns:
+        dict: Ground-truth correlation and network metrics.
+    """
+    matrix = correlation_ground_truth.to_numpy()
+
+    # Extract unique off-diagonal correlations
+    correlations = matrix[np.triu_indices_from(matrix, k=1)]
+
+    return {
+        "ground_truth_correlation_rms": np.sqrt(np.mean(correlations**2)),
+        "ground_truth_correlation_mean": np.mean(correlations),
+        "ground_truth_correlation_mean_absolute": np.mean(
+            np.abs(correlations)
+        ),
+        "ground_truth_negative_fraction": np.mean(correlations < 0),
+        "ground_truth_network_density": network_density(ground_truth_network),
+    }
+
+
 def run_simulation(parameters):
     """Execute a simulation and collect its scientific metrics.
 
@@ -130,18 +160,26 @@ def run_simulation(parameters):
 
     results = simulate_metagenomes_pipeline(**parameters)
 
+    # Compute ground-truth diagnostics
+    ground_truth_diagnostics = compute_ground_truth_diagnostics(
+        results["correlation_ground_truth"],
+        results["ground_truth_network"],
+    )
+
     return {
         "parameters": parameters,
         "error_values": results["error_values"],
         "network_metrics": results["network_metrics"],
         "community_metrics": results["community_metrics"],
         "simulation_metrics": {
+            "n_otu": sum(parameters["community_blocks"]),
             "n_eff_ground_truth_mean": np.mean(results["n_eff_ground_truth"]),
             "n_eff_ground_truth_std": np.std(results["n_eff_ground_truth"]),
             "n_eff_observed_mean": np.mean(results["n_eff_observed"]),
             "n_eff_observed_std": np.std(results["n_eff_observed"]),
             "sparcc_fallback_count": results["sparcc_fallback_count"],
             "sparcc_n_iter": results["sparcc_n_iter"],
+            **ground_truth_diagnostics,
         },
     }
 
@@ -212,7 +250,6 @@ def run_parameter_sweep(
 
     # Recover completed simulations
     for index, parameters in enumerate(configurations):
-
         key = f"simulation_{index}"
 
         if storage is not None and storage.has(key):
@@ -222,9 +259,7 @@ def run_parameter_sweep(
 
     # Execute missing simulations
     if pending:
-
         with Pool(nodes=num_processes) as pool:
-
             for index, result in tqdm(
                 pool.uimap(_run_indexed_simulation, pending),
                 total=len(configurations),
