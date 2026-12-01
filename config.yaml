@@ -38,9 +38,21 @@ baseline_parameters:
   sparcc_n_iter: 20
 
 sweep_parameters:
-  n_sample: [1000]
-  n_factors: [6]
-  sequencing_depth: [10000]
 
-n_iterations: 4
+  # Ground truth
+  n_factors: [1, 2, 3, 5, 10]
+  within_factor_density: [0.1, 0.3, 0.5, 0.7, 0.9]
+  between_factor_density: [0, 0.01, 0.02, 0.05, 0.1, 0.2]
+  between_factor_strength: [0, 0.1, 0.3, 0.5, 0.7, 1]
+  negative_fraction: [0, 0.1, 0.2, 0.3, 0.5]
+
+  # Absolute abundances
+  n_sample: [20, 50, 100, 200, 500, 1000]
+  var_abundance: [0.01, 0.05, 0.1, 0.5, 1, 2]
+  taxa_var_abundance: [0, 0.1, 0.5, 1, 2, 4]
+
+  # Sequencing
+  sequencing_depth: [500, 1000, 5000, 10000, 50000, 100000]
+
+n_iterations: 30
 starting_seed: 1234
