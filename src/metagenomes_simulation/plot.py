@@ -25,6 +25,52 @@ def plot_network(graph):
     ig.plot(graph, target=ax, **visual_style)
 
 
+def plot_simulation_metric(
+    simulation_metrics,
+    parameter_name,
+    metric,
+):
+    """Plot a simulation metric across experimental parameter values.
+
+    Display the mean and standard deviation across simulation replicates.
+
+    Args:
+        simulation_metrics (pd.DataFrame): Simulation summary metrics.
+        parameter_name (str): Experimental parameter on the x-axis.
+        metric (str): Simulation metric to visualize.
+
+    Returns:
+        matplotlib.figure.Figure: Generated figure.
+    """
+    fig, ax = plt.subplots(figsize=(10, 5))
+
+    stats = simulation_metrics.groupby(parameter_name)[metric].agg(
+        ["mean", "std"]
+    )
+
+    (line,) = ax.plot(
+        stats.index,
+        stats["mean"],
+        marker="o",
+    )
+
+    ax.fill_between(
+        stats.index,
+        stats["mean"] - stats["std"],
+        stats["mean"] + stats["std"],
+        color=line.get_color(),
+        alpha=0.15,
+    )
+
+    ax.set_xlabel(parameter_name)
+    ax.set_ylabel(metric.replace("_", " ").capitalize())
+    ax.grid(alpha=0.3)
+
+    fig.tight_layout()
+
+    return fig
+
+
 def plot_correlation_metric(
     error_values,
     parameter_name,
@@ -69,6 +115,12 @@ def plot_correlation_metric(
     ax.set_xlabel(parameter_name)
     ax.set_ylabel(metric.upper())
     ax.set_title("Correlation reconstruction error")
+
+    if metric == "nrmse":
+        ax.axhline(
+            1, color="black", linestyle="--", label="Null correlation baseline"
+        )
+
     ax.legend()
     ax.grid(alpha=0.3)
 
@@ -100,7 +152,6 @@ def plot_network_metric(
     figures = {}
 
     for value in sorted(network_metrics[parameter_name].unique()):
-
         fig, ax = plt.subplots(figsize=(10, 5))
 
         data = network_metrics[network_metrics[parameter_name] == value]
@@ -221,7 +272,6 @@ def plot_community_metric(
     figures = {}
 
     for value in sorted(community_metrics[parameter_name].unique()):
-
         fig, ax = plt.subplots(figsize=(10, 5))
 
         data = community_metrics[
@@ -340,6 +390,134 @@ def plot_community_metric_map(
     return fig
 
 
+def find_optimal_f1(network_metrics, parameter_name):
+    """Find the threshold maximizing the mean F1 score.
+
+    Args:
+        network_metrics (pd.DataFrame): Network reconstruction metrics.
+        parameter_name (str): Experimental parameter varied in the sweep.
+
+    Returns:
+        pd.DataFrame: Optimal F1 scores and corresponding thresholds.
+    """
+    group_columns = [parameter_name, "normalization", "method"]
+
+    summary = network_metrics.groupby(
+        group_columns + ["threshold"], as_index=False
+    ).agg(
+        f1=("f1", "mean"),
+        f1_std=("f1", "std"),
+        f1_baseline=("f1_baseline", "mean"),
+        f1_baseline_std=("f1_baseline", "std"),
+        delta_f1=("delta_f1", "mean"),
+        delta_f1_std=("delta_f1", "std"),
+    )
+
+    indices = summary.groupby(group_columns)["f1"].idxmax()
+
+    return summary.loc[indices].reset_index(drop=True)
+
+
+def plot_optimal_network_metric(
+    optimal_metrics,
+    parameter_name,
+    metric="f1",
+):
+    """Plot network performance at the optimal F1 threshold.
+
+    Args:
+        optimal_metrics (pd.DataFrame): Metrics at optimal thresholds.
+        parameter_name (str): Experimental parameter on the x-axis.
+        metric (str): Metric to visualize.
+
+    Returns:
+        matplotlib.figure.Figure: Generated figure.
+    """
+    fig, ax = plt.subplots(figsize=(10, 5))
+
+    # Find all available normalizations
+    normalizations = optimal_metrics["normalization"].unique()
+
+    for normalization in normalizations:
+
+        # Select the current normalization
+        normalization_data = optimal_metrics[
+            optimal_metrics["normalization"] == normalization
+        ]
+
+        # Find all available correlation methods
+        methods = normalization_data["method"].unique()
+
+        for method in methods:
+
+            # Select the current correlation method
+            data = normalization_data[normalization_data["method"] == method]
+
+            # Sort the data by the experimental parameter
+            data = data.sort_values(parameter_name)
+
+            x = data[parameter_name]
+            y = data[metric]
+
+            # Plot the selected metric
+            line = ax.plot(
+                x, y, marker="o", label=f"{normalization} - {method}"
+            )[0]
+
+            # Plot the standard deviation
+            if metric in ["f1", "delta_f1"]:
+
+                std = data[f"{metric}_std"]
+
+                lower_bound = y - std
+                upper_bound = y + std
+
+                ax.fill_between(
+                    x,
+                    lower_bound,
+                    upper_bound,
+                    color=line.get_color(),
+                    alpha=0.15,
+                )
+
+    # Plot the complete network baseline
+    if metric == "f1":
+
+        baseline = optimal_metrics.groupby(parameter_name)[
+            "f1_baseline"
+        ].mean()
+
+        ax.plot(
+            baseline.index,
+            baseline.values,
+            color="black",
+            linestyle="--",
+            label="Complete network baseline",
+        )
+
+        ax.set_ylabel("Maximum mean F1")
+
+    # Plot the zero improvement reference
+    elif metric == "delta_f1":
+
+        ax.axhline(0, color="black", linestyle="--")
+        ax.set_ylabel("F1 improvement over baseline")
+
+    # Set the label for the optimal threshold
+    elif metric == "threshold":
+
+        ax.set_ylabel("Optimal F1 threshold")
+
+    # Configure the figure
+    ax.set_xlabel(parameter_name)
+    ax.legend()
+    ax.grid(alpha=0.3)
+
+    fig.tight_layout()
+
+    return fig
+
+
 def plot_experiment(results, parameter_name, figures_path, dpi=100):
     """Generate and save experiment reconstruction figures.
 
@@ -352,6 +530,12 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
     """
     # Extract experimental parameters
     simulation_metrics = results["simulation_metrics"]
+
+    # Because community_blocks is a list and not a parameter,
+    # I have to change the parameter name to extract the data correctly
+    if parameter_name == "community_blocks":
+        parameter_name = "n_otu"
+
     parameters = simulation_metrics[["simulation_id", parameter_name]]
 
     # Merge daataframe of different simulations
@@ -366,20 +550,45 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
     )
 
     # Create output directories
+    ground_truth_path = figures_path / "ground_truth"
     correlation_path = figures_path / "correlation"
     network_path = figures_path / "network"
     community_path = figures_path / "community"
 
-    for path in [correlation_path, network_path, community_path]:
+    for path in [
+        ground_truth_path,
+        correlation_path,
+        network_path,
+        community_path,
+    ]:
         path.mkdir(parents=True, exist_ok=True)
 
-    # Correlation reconstruction
-    for metric in tqdm(["rmse", "mae", "bias"], desc="Reconstruction plots"):
+    # Ground truth diagnostics
+    ground_truth_metrics = {
+        "ground_truth_correlation_rms": "correlation_rms",
+        "ground_truth_network_density": "network_density",
+        "ground_truth_negative_fraction": "negative_fraction",
+    }
 
-        fig = plot_correlation_metric(
-            error_values,
+    for metric, filename in tqdm(
+        ground_truth_metrics.items(),
+        desc="Ground truth plots",
+    ):
+        fig = plot_simulation_metric(
+            simulation_metrics,
             parameter_name,
             metric=metric,
+        )
+
+        fig.savefig(ground_truth_path / f"{filename}.png", dpi=dpi)
+        plt.close(fig)
+
+    # Correlation reconstruction
+    for metric in tqdm(
+        ["rmse", "mae", "bias", "nrmse"], desc="Reconstruction plots"
+    ):
+        fig = plot_correlation_metric(
+            error_values, parameter_name, metric=metric
         )
 
         fig.savefig(correlation_path / f"{metric}.png", dpi=300)
@@ -389,11 +598,8 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
     for metric in tqdm(
         ["f1", "precision", "recall", "jaccard"], desc="Network plots"
     ):
-
         figures = plot_network_metric(
-            network_metrics,
-            parameter_name,
-            metric=metric,
+            network_metrics, parameter_name, metric=metric
         )
 
         for value, fig in figures.items():
@@ -404,24 +610,39 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
             plt.close(fig)
 
         fig = plot_network_metric_map(
-            network_metrics,
-            parameter_name,
-            metric=metric,
+            network_metrics, parameter_name, metric=metric
         )
 
         fig.savefig(network_path / f"{metric}_map.png", dpi=dpi)
+        plt.close(fig)
+
+    # Optimal network reconstruction
+    optimal_metrics = find_optimal_f1(network_metrics, parameter_name)
+
+    optimal_plots = {
+        "f1": "maximum_f1",
+        "threshold": "optimal_f1_threshold",
+        "delta_f1": "delta_f1",
+    }
+
+    for metric, filename in tqdm(
+        optimal_plots.items(), desc="Optimal network plots"
+    ):
+        fig = plot_optimal_network_metric(
+            optimal_metrics, parameter_name, metric=metric
+        )
+
+        fig.savefig(network_path / f"{filename}.png", dpi=dpi)
         plt.close(fig)
 
     # Community reconstruction
     for algorithm in tqdm(
         community_metrics["algorithm"].unique(), desc="Community plots"
     ):
-
         algorithm_path = community_path / algorithm
         algorithm_path.mkdir(exist_ok=True)
 
         for metric in ["ari", "nmi", "vi"]:
-
             figures = plot_community_metric(
                 community_metrics,
                 parameter_name,
@@ -430,10 +651,7 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
             )
 
             for value, fig in figures.items():
-                fig.savefig(
-                    algorithm_path / f"{metric}_{value}.png",
-                    dpi=dpi,
-                )
+                fig.savefig(algorithm_path / f"{metric}_{value}.png", dpi=dpi)
                 plt.close(fig)
 
             fig = plot_community_metric_map(
@@ -443,8 +661,5 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
                 metric=metric,
             )
 
-            fig.savefig(
-                algorithm_path / f"{metric}_map.png",
-                dpi=dpi,
-            )
+            fig.savefig(algorithm_path / f"{metric}_map.png", dpi=dpi)
             plt.close(fig)
