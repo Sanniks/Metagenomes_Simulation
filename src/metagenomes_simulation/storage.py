@@ -8,6 +8,8 @@ from pprint import pprint
 
 import numpy as np
 
+from metagenomes_simulation.__version__ import __version__
+
 
 class Storage:
     """Store and retrieve simulation and analysis checkpoints.
@@ -28,7 +30,14 @@ class Storage:
             the same checkpoint are not supported.
     """
 
-    def __init__(self, topic, parameters, description="", root="results"):
+    def __init__(
+        self,
+        topic,
+        parameters,
+        description="",
+        root="results",
+        force_new=False,
+    ):
         """Initialize or recover an experiment checkpoint.
 
         Search for an existing experiment with matching parameters. If none
@@ -42,28 +51,46 @@ class Storage:
                 Defaults to an empty string.
             root (str or Path, optional): Root directory for stored
                 experiments. Defaults to "results".
+            force_new (bool): Create a new experiment directory even if
+                an experiment with matching parameters already exists.
+                Defaults to False.
         """
         self.topic = topic
         self.topic_dir = Path(root) / topic
 
         # Search for an existing experiment
-        for path in sorted(self.topic_dir.glob("*"), reverse=True):
+        if not force_new:
+            latest_path = None
+            latest_metadata = None
 
-            # Look for a metadata file
-            metadata_path = path / "metadata.pkl"
-            if not metadata_path.is_file():
-                # If not found create one
-                continue
+            for path in sorted(self.topic_dir.glob("*"), reverse=True):
+                # Look for a metadata file
+                metadata_path = path / "metadata.pkl"
+                if not metadata_path.is_file():
+                    # If not found create one
+                    continue
 
-            # If found, load metadata
-            with open(metadata_path, "rb") as f:
-                metadata = pickle.load(f)
+                # If found, load metadata
+                with open(metadata_path, "rb") as f:
+                    metadata = pickle.load(f)
 
-            # Load metadata if parameters of the new
-            # experiments are the same of the old one
-            if self._parameters_equal(metadata["parameters"], parameters):
-                self.path = path
-                self.metadata = metadata
+                # Skip experiments with different parameters
+                if not self._parameters_equal(
+                    metadata["parameters"], parameters
+                ):
+                    continue
+
+                # Select the most recently updated checkpoint
+                if latest_metadata is None or datetime.fromisoformat(
+                    metadata["updated_at"]
+                ) > datetime.fromisoformat(latest_metadata["updated_at"]):
+                    latest_path = path
+                    latest_metadata = metadata
+
+            if latest_metadata is not None:
+                self.path = latest_path
+                self.metadata = latest_metadata
+
                 print(f"[checkpoint found] {self.path}")
                 return
 
@@ -90,6 +117,7 @@ class Storage:
             "created_at": now.isoformat(),
             "updated_at": now.isoformat(),
             "parameters": deepcopy(parameters),
+            "package_version": __version__,
         }
 
         self._save_metadata()
@@ -110,7 +138,6 @@ class Storage:
         """
         # Compare dictionaries
         if isinstance(a, dict) and isinstance(b, dict):
-
             if a.keys() != b.keys():
                 return False
 
@@ -126,7 +153,6 @@ class Storage:
 
         # Compare lists and tuples
         if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
-
             if len(a) != len(b):
                 return False
 
