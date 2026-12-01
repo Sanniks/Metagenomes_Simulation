@@ -58,7 +58,6 @@ def create_sparcc_correlation_matrix(
     fallback_count = 0
 
     for _ in range(n_iter):
-
         # Estimate component fractions
         fractions = np.array([rng.dirichlet(row + 1) for row in counts])
 
@@ -164,7 +163,6 @@ def create_correlation_matrix_all_methods(otu_df):
     correlation_matrix_dict = {}
 
     for correlation_method in correlation_methods:
-
         correlation_matrix_dict[correlation_method] = (
             create_correlation_matrix(
                 otu_df,
