@@ -19,6 +19,7 @@ from metagenomes_simulation.generators import (
 from metagenomes_simulation.network import (
     compare_network_edges,
     create_network_from_correlation_matrix,
+    network_density,
 )
 from metagenomes_simulation.normalization import (
     effective_number_of_otus,
@@ -197,20 +198,30 @@ def simulate_metagenomes_pipeline(
 
     for normalization, methods in correlations.items():
         for method, corr_matrix in methods.items():
+
             otu_names = corr_matrix.columns
+
             filtered_ground_truth = correlation_ground_truth.loc[
                 otu_names, otu_names
             ]
+
             errors = corr_matrix - filtered_ground_truth
 
             error_matrix = errors.to_numpy()
-            errors_values = error_matrix[
-                np.triu_indices_from(error_matrix, k=1)
-            ]
+            ground_truth_matrix = filtered_ground_truth.to_numpy()
+
+            indices = np.triu_indices_from(error_matrix, k=1)
+
+            errors_values = error_matrix[indices]
+            ground_truth_values = ground_truth_matrix[indices]
 
             bias = np.mean(errors_values)
             mae = np.mean(np.abs(errors_values))
             rmse = np.sqrt(np.mean(errors_values**2))
+
+            rms = np.sqrt(np.mean(ground_truth_values**2))
+
+            nrmse = rmse / rms if rms > 0 else np.nan
 
             error_values.append(
                 {
@@ -219,8 +230,12 @@ def simulate_metagenomes_pipeline(
                     "bias": bias,
                     "mae": mae,
                     "rmse": rmse,
+                    "rms": rms,
+                    "nrmse": nrmse,
                 }
             )
+
+    error_values = pd.DataFrame(error_values)
 
     error_values = pd.DataFrame(error_values)
 
@@ -294,9 +309,7 @@ def simulate_metagenomes_pipeline(
     for threshold, normalizations in networks.items():
         for normalization, methods in normalizations.items():
             for method, network in methods.items():
-
                 if network.ecount() == 0:
-
                     if empty_network_metrics is None:
                         empty_network_metrics = compare_network_edges(
                             network, ground_truth_network
@@ -318,6 +331,13 @@ def simulate_metagenomes_pipeline(
                 )
 
     network_metrics = pd.DataFrame(network_metrics)
+
+    # Complete network baseline
+    density = network_density(ground_truth_network)
+    f1_baseline = 2 * density / (1 + density)
+
+    network_metrics["f1_baseline"] = f1_baseline
+    network_metrics["delta_f1"] = network_metrics["f1"] - f1_baseline
 
     # Compare starting communities with observed ones
     communities = {}
