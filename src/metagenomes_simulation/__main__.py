@@ -168,17 +168,17 @@ def run_sweeps(
     """Execute independent parameter sweeps with checkpoint storage.
 
     Args:
-    config (dict): Experiment configuration.
-    num_processes (int): Number of parallel worker processes.
-        Defaults to 4.
-    output (str or Path): Root directory for experiment results.
-        Defaults to "results".
-    plot_data (bool): Generate and save figures after each sweep.
-        Defaults to False.
-    dpi (int): Resolution of the saved figures in dots per inch.
-        Only used when plot_data is True. Defaults to 100.
-    force (bool): Create new experiment checkpoints instead of
-        recovering existing ones. Defaults to False.
+        config (dict): Experiment configuration.
+        num_processes (int): Number of parallel worker processes. Defaults
+            to 4.
+        output (str or Path): Root directory for experiment results.
+            Defaults to "results".
+        plot_data (bool): Generate and save figures after each sweep.
+            Defaults to False.
+        dpi (int): Resolution of the saved figures in dots per inch. Only
+            used when plot_data is True. Defaults to 100.
+        force (bool): Create new experiment checkpoints instead of
+            recovering existing ones. Defaults to False.
     """
     # Concatenate simulation results only when plotting is required
     concatenate = plot_data
