@@ -51,9 +51,9 @@ class Storage:
                 Defaults to an empty string.
             root (str or Path, optional): Root directory for stored
                 experiments. Defaults to "results".
-            force_new (bool): Create a new experiment directory even if
-                an experiment with matching parameters already exists.
-                Defaults to False.
+            force_new (bool): Create a new experiment directory even if an
+                experiment with matching parameters already exists. Defaults
+                to False.
         """
         self.topic = topic
         self.topic_dir = Path(root) / topic
