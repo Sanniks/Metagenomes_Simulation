@@ -49,6 +49,13 @@ def create_network_from_correlation_matrix(
     # Copy the input matrix as numpy array
     adjacency_np = correlation_matrix.to_numpy(copy=True)
 
+    # Check symmetry within numerical tolerance
+    if not np.allclose(adjacency_np, adjacency_np.T, atol=1e-12, rtol=0):
+        raise ValueError("Correlation matrix must be symmetric.")
+
+    # Remove numerical asymmetries
+    adjacency_np = (adjacency_np + adjacency_np.T) / 2
+
     # Removes self-loops
     np.fill_diagonal(adjacency_np, 0)
 
