@@ -17,13 +17,20 @@ from metagenomes_simulation.generators import (
     simulate_sequencing,
 )
 from metagenomes_simulation.network import (
+    compare_jaccard_at_equal_densities,
     compare_network_edges,
+    compute_network_metrics,
     create_network_from_correlation_matrix,
     network_density,
 )
 from metagenomes_simulation.normalization import (
     effective_number_of_otus,
     normalize_abundance_all_methods,
+    remove_constant_otus,
+)
+from metagenomes_simulation.raw_processing import (
+    group_otu_by_subject,
+    select_most_abundant_otus,
 )
 
 
@@ -413,4 +420,340 @@ def simulate_metagenomes_pipeline(
         "network_metrics": network_metrics,
         "communities": communities,
         "community_metrics": community_metrics,
+    }
+
+
+def analyze_metagenomes_pipeline(
+    otu_df,
+    meta_df,
+    subject=None,
+    n_otu=100,
+    thresholds=None,
+    threshold_mode="positive",
+    binary_network=True,
+    densities=None,
+    reference="Absolute - SparCC",
+    algorithm="louvain",
+    random_seed=None,
+):
+    """Run the metagenomics analysis pipeline on real sequencing data.
+
+    The function selects a subject from the dataset and filters the OTUs
+    based on their abundance. Correlations are estimated using different
+    normalization and correlation methods.
+
+    Correlation matrices, networks and community partitions are compared to
+    investigate the effects of normalization and correlation estimation on
+    the reconstructed microbial networks.
+
+    Networks are compared at equal thresholds and equal densities using the
+    Jaccard index. Community partitions are compared using the Adjusted Rand
+    Index (ARI).
+
+    Args:
+        otu_df (pd.DataFrame): OTU abundance matrix with samples as rows and
+            OTUs as columns.
+        meta_df (pd.DataFrame): Metadata associated with each sample.
+        subject (str or None): Subject to analyze. If None, the subject with
+            the largest number of samples is selected.
+        n_otu (int or str): Number of most abundant OTUs to retain. Use
+            "all" to retain all OTUs. Defaults to 100.
+        thresholds (array-like or None): Correlation thresholds used to
+            reconstruct networks. Defaults to 99 equally spaced values
+            between 0.01 and 0.99.
+        threshold_mode (str): Select positive, negative, or absolute
+            correlations. Defaults to "positive".
+        binary_network (bool): Use unit weights for retained edges if True,
+            or keep their signed correlations if False. Defaults to True.
+        densities (array-like or None): Network densities used to compare
+            networks with the same number of edges. Defaults to 30 equally
+            spaced values between 0.01 and 0.30.
+        reference (str): Reference correlation method used to compare
+            networks and communities. Defaults to "Absolute - SparCC".
+        algorithm (str): Community detection algorithm. Defaults to
+            "louvain".
+        random_seed (int or None): Random seed used for SparCC correlation
+            estimation. Defaults to None.
+
+    Raises:
+        `ValueError`: If fewer than two common OTUs are available or the
+                reference correlation method is unknown.
+
+    Returns:
+        dict: Results of the analysis, including the selected subject,
+            filtered abundances, sequencing depths, effective number of
+            OTUs, correlation matrices, correlation statistics, pairwise
+            RMSE, network metrics, Jaccard indices and community comparison
+            metrics.
+    """
+    # =========================================================================
+    # Initialize parameters
+    # =========================================================================
+
+    if thresholds is None:
+        thresholds = np.linspace(0.01, 0.99, 99)
+
+    if densities is None:
+        densities = np.linspace(0.01, 0.30, 30)
+
+    # =========================================================================
+    # Prepare subject data
+    # =========================================================================
+
+    otu_by_subject = group_otu_by_subject(otu_df, meta_df)
+
+    # Select the subject with the largest number of samples
+    if subject is None:
+        max_samples = -1
+
+        for subject_id, otu_data in otu_by_subject.items():
+            n_samples = len(otu_data)
+
+            if n_samples > max_samples:
+                max_samples = n_samples
+                subject = subject_id
+
+    otu_subject = otu_by_subject[subject].copy()
+    sequencing_depth = otu_subject.sum(axis=1)
+
+    otu_subject = select_most_abundant_otus(otu_subject, n_otu)
+
+    otu_subject = remove_constant_otus(otu_subject)
+    otu_subject = otu_subject.loc[otu_subject.sum(axis=1) > 0]
+
+    # =========================================================================
+    # Normalize abundances
+    # =========================================================================
+
+    normalized = normalize_abundance_all_methods(otu_subject)
+
+    abundances = {
+        "Absolute": otu_subject,
+        "Relative": normalized["relative"],
+        "CLR": normalized["clr"],
+    }
+
+    n_eff = effective_number_of_otus(otu_subject)
+
+    # =========================================================================
+    # Calculate correlation matrices
+    # =========================================================================
+
+    correlations = {}
+
+    for normalization, data in abundances.items():
+        correlations[normalization] = create_correlation_matrix_all_methods(
+            data
+        )
+
+    correlations["Absolute"]["SparCC"] = create_sparcc_correlation_matrix(
+        otu_subject,
+        random_seed=random_seed,
+    )
+
+    # Flatten correlation dictionary
+    matrices = {}
+
+    for normalization, methods in correlations.items():
+        for method, matrix in methods.items():
+            matrices[f"{normalization} - {method}"] = matrix
+
+    # Select common OTUs
+    common_otus = otu_subject.columns
+
+    # Find common OTUs, as normalization
+    # may introduce constant taxa
+    for matrix in matrices.values():
+        common_otus = common_otus.intersection(matrix.columns)
+
+    if len(common_otus) < 2:
+        raise ValueError("Not enough common OTUs.")
+
+    # Align all correlation matrices to the
+    # same set and order of OTUs
+    for name, matrix in matrices.items():
+        matrices[name] = matrix.loc[common_otus, common_otus]
+
+    # Extract upper triangular correlations
+    indices = np.triu_indices(len(common_otus), k=1)
+
+    # Extract the upper triangular correlation
+    # coefficients from each matrix
+    vectors = {}
+
+    for name, matrix in matrices.items():
+        matrix_np = matrix.to_numpy()
+        vectors[name] = matrix_np[indices]
+
+    names = list(matrices)
+    if reference not in names:
+        raise ValueError("Unknown reference method.")
+    # =========================================================================
+    # Compare correlation matrices
+    # =========================================================================
+
+    rmse_matrix = pd.DataFrame(index=names, columns=names, dtype=float)
+
+    correlation_statistics = []
+
+    for name_a in names:
+
+        values = vectors[name_a]
+
+        correlation_statistics.append(
+            {
+                "method": name_a,
+                "mean": np.mean(values),
+                "std": np.std(values),
+                "negative_fraction": np.mean(values < 0),
+            }
+        )
+
+        for name_b in names:
+
+            difference = values - vectors[name_b]
+
+            rmse_matrix.loc[name_a, name_b] = np.sqrt(np.mean(difference**2))
+
+    correlation_statistics = pd.DataFrame(correlation_statistics).set_index(
+        "method"
+    )
+
+    # =========================================================================
+    # Reconstruct networks and detect communities
+    # =========================================================================
+
+    networks = {}
+    communities = {}
+    network_metrics = []
+
+    for name, matrix in matrices.items():
+
+        networks[name] = {}
+        communities[name] = {}
+
+        for threshold in thresholds:
+
+            network = create_network_from_correlation_matrix(
+                matrix,
+                threshold=threshold,
+                binary_network=binary_network,
+                remove_isolated=False,
+                threshold_mode=threshold_mode,
+            )
+
+            partition = find_communities(
+                network,
+                algorithm=algorithm,
+                weight_enabled=not binary_network,
+            )
+
+            networks[name][threshold] = network
+            communities[name][threshold] = partition
+
+            metrics = compute_network_metrics(
+                network,
+                communities=partition,
+                algorithm=algorithm,
+                weight_enabled=not binary_network,
+            )
+
+            network_metrics.append(
+                {
+                    "method": name,
+                    "threshold": threshold,
+                    "density": metrics["density"],
+                    "average_clustering": metrics["average_clustering"],
+                    "giant_component_fraction": metrics[
+                        "giant_component_fraction"
+                    ],
+                    "modularity": metrics["modularity"],
+                }
+            )
+
+    network_metrics = pd.DataFrame(network_metrics)
+
+    # =========================================================================
+    # Compare networks and communities at equal thresholds
+    # =========================================================================
+
+    jaccard_results = []
+    ari_results = []
+
+    for threshold in thresholds:
+
+        reference_network = networks[reference][threshold]
+        reference_partition = communities[reference][threshold]
+
+        for name in names:
+
+            network = networks[name][threshold]
+            partition = communities[name][threshold]
+
+            # Compare network edges
+            if network.ecount() == 0 and reference_network.ecount() == 0:
+                jaccard = np.nan
+            else:
+                jaccard = compare_network_edges(network, reference_network)[
+                    "jaccard"
+                ]
+
+            jaccard_results.append(
+                {
+                    "method": name,
+                    "threshold": threshold,
+                    "jaccard": jaccard,
+                }
+            )
+
+            # Compare community partitions
+            if partition is None or reference_partition is None:
+                ari = np.nan
+            else:
+                metrics = compare_communities(
+                    partition.membership,
+                    reference_partition.membership,
+                )
+
+                ari = metrics["ari"]
+
+            ari_results.append(
+                {
+                    "method": name,
+                    "threshold": threshold,
+                    "ari": ari,
+                }
+            )
+
+    jaccard_results = pd.DataFrame(jaccard_results)
+    ari_results = pd.DataFrame(ari_results)
+
+    # =========================================================================
+    # Compare network at equal densities
+    # =========================================================================
+
+    density_jaccard = compare_jaccard_at_equal_densities(
+        correlation_vectors=vectors,
+        densities=densities,
+        reference_method=reference,
+        n_otus=len(common_otus),
+        threshold_mode=threshold_mode,
+    )
+    # =========================================================================
+    # Return analysis results
+    # =========================================================================
+
+    return {
+        "subject": subject,
+        "otu_subject": otu_subject,
+        "sequencing_depth": sequencing_depth,
+        "n_eff": n_eff,
+        "matrices": matrices,
+        "vectors": vectors,
+        "correlation_statistics": correlation_statistics,
+        "pairwise_rmse": rmse_matrix,
+        "network_metrics": network_metrics,
+        "jaccard_metrics": jaccard_results,
+        "density_jaccard": density_jaccard,
+        "community_metrics": ari_results,
     }

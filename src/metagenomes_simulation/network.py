@@ -458,3 +458,105 @@ def compare_network_edges(network, ground_truth_network):
     }
 
     return results
+
+
+def compare_jaccard_at_equal_densities(
+    correlation_vectors,
+    densities,
+    reference_method,
+    n_otus,
+    threshold_mode="positive",
+):
+    """Compare network edges against a reference at matched densities.
+
+    At each requested density, select the same number of highest-scoring
+    admissible edges for each method and the reference. Skip comparisons
+    when either method has too few admissible edges.
+
+    Args:
+        correlation_vectors (dict[str, np.ndarray]): Off-diagonal upper
+            triangle of each correlation matrix, keyed by method name. All
+            vectors must use the same OTUs in the same order.
+        densities (array-like): Requested fractions of possible edges,
+            between 0 and 1. Densities yielding zero edges are skipped.
+        reference_method (str): Key of the reference in correlation_vectors.
+        n_otus (int): Number of common OTUs used to compute the total number
+            of possible undirected edges.
+        threshold_mode (str): Rank positive correlations ("positive"),
+            negative correlations by magnitude ("negative"), or correlations
+            of either sign by magnitude ("absolute").
+
+    Returns:
+        pd.DataFrame: One row per valid comparison, with the method,
+            realized density, Jaccard similarity, and an approximate
+            random-overlap baseline, d / (2 - d).
+    """
+    if reference_method not in correlation_vectors:
+        raise ValueError(f"Unknown reference method: {reference_method!r}")
+
+    densities = np.asarray(densities, dtype=float)
+    if not np.all(
+        np.isfinite(densities) & (densities >= 0) & (densities <= 1)
+    ):
+        raise ValueError("Densities must be finite and between 0 and 1.")
+
+    density_jaccard = []
+
+    # Select highest correlations
+    sorted_indices = {}
+
+    for name, values in correlation_vectors.items():
+
+        if threshold_mode == "absolute":
+            scores = np.abs(values)
+        elif threshold_mode == "positive":
+            scores = values
+        elif threshold_mode == "negative":
+            scores = -values
+        else:
+            raise ValueError("Unknown threshold mode.")
+
+        indices = np.where(np.isfinite(scores) & (scores > 0))[0]
+        sorted_indices[name] = indices[np.argsort(scores[indices])[::-1]]
+
+    # Count total OTU pairs
+    n_possible_edges = n_otus * (n_otus - 1) // 2
+
+    for density in densities:
+
+        n_edges = int(density * n_possible_edges)
+        if n_edges == 0:
+            continue
+
+        actual_density = n_edges / n_possible_edges
+
+        # Skip this density if the reference has too few eligible edges.
+        if len(sorted_indices[reference_method]) < n_edges:
+            continue
+
+        reference_edges = set(sorted_indices[reference_method][:n_edges])
+
+        for name, indices in sorted_indices.items():
+
+            if len(indices) < n_edges:
+                continue
+
+            edges = set(indices[:n_edges])
+
+            n_shared_edges = len(edges.intersection(reference_edges))
+            n_total_edges = len(edges.union(reference_edges))
+            jaccard = n_shared_edges / n_total_edges
+
+            density_jaccard.append(
+                {
+                    "method": name,
+                    "density": actual_density,
+                    "jaccard": jaccard,
+                    "baseline": actual_density / (2 - actual_density),
+                }
+            )
+
+    density_jaccard = pd.DataFrame(
+        density_jaccard, columns=["method", "density", "jaccard", "baseline"]
+    )
+    return density_jaccard
