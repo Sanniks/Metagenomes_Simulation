@@ -8,6 +8,7 @@ import pytest
 from metagenomes_simulation.network import (
     average_clustering,
     average_degree,
+    compare_jaccard_at_equal_densities,
     compare_network_edges,
     compute_network_metrics,
     create_network_from_correlation_matrix,
@@ -946,3 +947,119 @@ def test_compare_network_edges_error_different_node_order():
 
     with pytest.raises(ValueError):
         compare_network_edges(network, ground_truth_network)
+
+
+# -----------------------------------------
+# TEST compare_jaccard_at_equal_densities
+# -----------------------------------------
+
+
+def test_compare_jaccard_at_equal_densities_partial_overlap():
+    """Test Jaccard for partially overlapping networks.
+
+    GIVEN: Two methods whose top two edges share one edge.
+    WHEN: The networks are compared at a requested density of 0.34.
+    THEN: The realized density and the pairwise Jaccard are both 1/3.
+    """
+    vectors = {
+        "SparCC": np.array([0.9, 0.8, 0.2, 0.1, 0.3, 0.4]),
+        "Pearson": np.array([0.9, 0.1, 0.2, 0.3, 0.4, 0.8]),
+    }
+
+    result = compare_jaccard_at_equal_densities(
+        vectors, densities=[0.34], reference_method="SparCC", n_otus=4
+    ).set_index("method")
+
+    assert result.loc["Pearson", "density"] == pytest.approx(1 / 3)
+    assert result.loc["Pearson", "jaccard"] == pytest.approx(1 / 3)
+    assert result.loc["SparCC", "jaccard"] == pytest.approx(1.0)
+
+
+def test_compare_jaccard_at_equal_densities_skips_sparse_method():
+    """Test that a method with too few eligible edges is skipped.
+
+    GIVEN: A reference with two positive edges and a method with only one.
+    WHEN: The requested density requires two edges.
+    THEN: Only the reference appears in the results.
+    """
+    vectors = {
+        "SparCC": np.array([0.9, 0.8, 0, 0, 0, 0]),
+        "Pearson": np.array([0, 0, 0, 0.8, 0, 0]),
+    }
+
+    result = compare_jaccard_at_equal_densities(
+        vectors, densities=[0.34], reference_method="SparCC", n_otus=4
+    )
+
+    assert result["method"].tolist() == ["SparCC"]
+
+
+def test_compare_jaccard_at_equal_densities_skips_sparse_reference():
+    """Test that a density is skipped when the reference cannot reach it.
+
+    GIVEN: A reference with one positive edge and a method with two.
+    WHEN: The requested densities require one and two edges respectively.
+    THEN: Both methods are reported only at the lower density.
+    """
+    vectors = {
+        "SparCC": np.array([0.9, 0, 0, 0, 0, 0]),
+        "Pearson": np.array([0.8, 0.7, 0, 0, 0, 0]),
+    }
+
+    result = compare_jaccard_at_equal_densities(
+        vectors, densities=[0.17, 0.34], reference_method="SparCC", n_otus=4
+    )
+
+    assert result["method"].tolist() == ["SparCC", "Pearson"]
+    assert result["density"].tolist() == pytest.approx([1 / 6, 1 / 6])
+
+
+@pytest.mark.parametrize(
+    "threshold_mode, expected_jaccard",
+    [("positive", 0.0), ("negative", 0.0), ("absolute", 1.0)],
+)
+def test_compare_jaccard_at_equal_densities_threshold_modes(
+    threshold_mode, expected_jaccard
+):
+    """Test how threshold mode changes the selected edges.
+
+    GIVEN: Two methods whose strongest edge has opposite signs.
+    WHEN: One edge per method is selected in each threshold mode.
+    THEN: The selected edges match only in absolute mode.
+    """
+    vectors = {
+        "SparCC": np.array([0.90, -0.85, 0.10, -0.40, 0.15, -0.30]),
+        "Pearson": np.array([-0.93, 0.84, 0.12, -0.20, 0.11, -0.80]),
+    }
+
+    result = compare_jaccard_at_equal_densities(
+        vectors,
+        densities=[0.17],
+        reference_method="SparCC",
+        n_otus=4,
+        threshold_mode=threshold_mode,
+    ).set_index("method")
+
+    assert result.loc["Pearson", "jaccard"] == pytest.approx(expected_jaccard)
+
+
+def test_compare_jaccard_at_equal_densities_empty_result():
+    """Test that an empty result keeps the expected columns.
+
+    GIVEN: A reference with no eligible edges.
+    WHEN: The requested density requires two edges.
+    THEN: The result has no rows but still contains the four output columns.
+    """
+    vectors = {"SparCC": np.zeros(6)}
+
+    result = compare_jaccard_at_equal_densities(
+        vectors, densities=[0.34], reference_method="SparCC", n_otus=4
+    )
+
+    assert result.empty
+    assert result.columns.tolist() == [
+        "method",
+        "density",
+        "jaccard",
+        "baseline",
+    ]

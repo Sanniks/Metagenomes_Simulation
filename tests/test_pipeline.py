@@ -1,9 +1,17 @@
 """Tests for the metagenomics simulation pipeline."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
-from metagenomes_simulation.pipeline import simulate_metagenomes_pipeline
+from metagenomes_simulation.network import (
+    average_clustering,
+    create_network_from_correlation_matrix,
+)
+from metagenomes_simulation.pipeline import (
+    analyze_metagenomes_pipeline,
+    simulate_metagenomes_pipeline,
+)
 
 parameters = {
     # Ground truth parameters
@@ -243,4 +251,108 @@ def test_simulate_metagenomes_pipeline_delta_f1(pipeline_result):
 
     np.testing.assert_allclose(
         metrics["delta_f1"], metrics["f1"] - metrics["f1_baseline"]
+    )
+
+
+# -----------------------------------------
+# TEST analyze_metagenomes_pipeline
+# -----------------------------------------
+
+
+def test_analyze_metagenomes_pipeline_returns_network_comparisons():
+    """Test subject selection and the two network comparisons.
+
+    GIVEN: Four OTUs measured in two subjects with unequal sample counts.
+    WHEN: The pipeline runs with one threshold and one requested density.
+    THEN: The larger subject is selected and the reference matches itself.
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU_1": [2, 4, 7, 9, 12, 16, 5, 6],
+            "OTU_2": [3, 5, 6, 11, 13, 15, 4, 8],
+            "OTU_3": [12, 8, 11, 5, 4, 2, 9, 7],
+            "OTU_4": [3, 7, 4, 10, 4, 8, 2, 6],
+        },
+        index=[f"Sample_{i}" for i in range(8)],
+    )
+    meta_df = pd.DataFrame(
+        {"SubjectID": ["S1"] * 6 + ["S2"] * 2},
+        index=otu_df.index,
+    )
+    reference = "Absolute - Pearson"
+
+    result = analyze_metagenomes_pipeline(
+        otu_df,
+        meta_df,
+        n_otu="all",
+        thresholds=[0.2],
+        densities=[0.34],
+        threshold_mode="absolute",
+        reference=reference,
+        random_seed=1234,
+    )
+
+    assert result["subject"] == "S1"
+    assert result["otu_subject"].index.tolist() == otu_df.index[:6].tolist()
+    assert "Absolute - SparCC" in result["matrices"]
+
+    at_threshold = result["jaccard_metrics"].set_index("method")
+    assert at_threshold.loc[reference, "jaccard"] == pytest.approx(1.0)
+
+    at_density = result["density_jaccard"].set_index("method")
+    assert at_density.loc[reference, "density"] == pytest.approx(1 / 3)
+    assert at_density.loc[reference, "jaccard"] == pytest.approx(1.0)
+
+
+def test_analyze_metagenomes_pipeline_binary_network_false():
+    """Test pipeline with binary network=False.
+
+    GIVEN: OTUs that have different network for weighted and unweighted.
+    WHEN: The pipeline runs with binary_network=False.
+    THEN: The clustering matches the weighted result.
+    """
+    otu_df = pd.DataFrame(
+        {
+            "OTU_1": [2, 4, 7, 9, 12, 16, 5, 6],
+            "OTU_2": [3, 5, 6, 11, 13, 15, 4, 8],
+            "OTU_3": [12, 8, 11, 5, 4, 2, 9, 7],
+            "OTU_4": [3, 7, 4, 10, 4, 8, 2, 6],
+        },
+        index=[f"Sample_{i}" for i in range(8)],
+    )
+    meta_df = pd.DataFrame(
+        {"SubjectID": ["S1"] * 6 + ["S2"] * 2},
+        index=otu_df.index,
+    )
+    threshold = 0.45
+    reference = "Absolute - Pearson"
+
+    result = analyze_metagenomes_pipeline(
+        otu_df,
+        meta_df,
+        n_otu="all",
+        thresholds=[threshold],
+        densities=[0.34],
+        threshold_mode="absolute",
+        binary_network=False,
+        reference=reference,
+        random_seed=1234,
+    )
+
+    # Build the expected weighted network directly from S1's counts.
+    network = create_network_from_correlation_matrix(
+        otu_df.iloc[:6].corr(),
+        threshold=threshold,
+        threshold_mode="absolute",
+        binary_network=False,
+        remove_isolated=False,
+    )
+    expected = average_clustering(network, weight_enabled=True)
+    unweighted = average_clustering(network, weight_enabled=False)
+
+    assert expected != pytest.approx(unweighted)
+
+    metrics = result["network_metrics"].set_index("method")
+    assert metrics.loc[reference, "average_clustering"] == pytest.approx(
+        expected
     )
