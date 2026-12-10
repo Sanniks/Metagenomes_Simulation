@@ -65,7 +65,7 @@ def simulate_metagenomes_pipeline(
     Poisson-distributed sequencing depth.
 
     The function analyzes the sequencing counts using three representations:
-    raw counts (Absolute), relative abundances, and centered log-ratio (CLR)
+    raw counts, relative abundances, and centered log-ratio (CLR)
     transformed abundances. It estimates taxon correlations using Pearson,
     Spearman, and Kendall methods. SparCC correlations are additionally
     estimated from raw sequencing counts.
@@ -97,8 +97,8 @@ def simulate_metagenomes_pipeline(
         ensure_internal_factor (bool): Ensure that each OTU is assigned at
             least one internal factor. Defaults to True.
         n_sample (int): Number of simulated metagenomic samples.
-        mean_abundance (float): Mean parameter used to generate the absolute
-            abundance distribution.
+        mean_abundance (float): Mean parameter used to generate the raw
+            counts abundance distribution.
         var_abundance (float): Variance parameter used to generate the
             absolute abundance distribution.
         taxa_var_abundance (float): Variance on the log scale used to
@@ -152,7 +152,7 @@ def simulate_metagenomes_pipeline(
             random_seed=seed_ground_truth,
         )
     )
-    absolute_abundances_ground_truth = (
+    raw_counts_abundances_ground_truth = (
         simulate_absolute_abundances_ground_truth(
             correlation_ground_truth,
             n_sample=n_sample,
@@ -162,40 +162,40 @@ def simulate_metagenomes_pipeline(
             random_state=seed_abundances,
         )
     )
-    otus_absolute = simulate_sequencing(
-        absolute_abundances_ground_truth,
+    otus_raw_counts = simulate_sequencing(
+        raw_counts_abundances_ground_truth,
         sequencing_depth=sequencing_depth,
         random_state=seed_sequencing,
     )
 
     # Measure effective number of OTUs with Shannon's entropy
     n_eff_ground_truth = effective_number_of_otus(
-        absolute_abundances_ground_truth
+        raw_counts_abundances_ground_truth
     )
 
-    n_eff_observed = effective_number_of_otus(otus_absolute)
+    n_eff_observed = effective_number_of_otus(otus_raw_counts)
 
     # Normalize seqeuncing
-    normalized = normalize_abundance_all_methods(otus_absolute)
+    normalized = normalize_abundance_all_methods(otus_raw_counts)
     otus_relative = normalized["relative"]
     otus_clr = normalized["clr"]
 
     # Calculate correlation matrices
-    absolute_corr = create_correlation_matrix_all_methods(otus_absolute)
+    raw_counts_corr = create_correlation_matrix_all_methods(otus_raw_counts)
     relative_corr = create_correlation_matrix_all_methods(otus_relative)
     clr_corr = create_correlation_matrix_all_methods(otus_clr)
 
     sparcc_corr = create_sparcc_correlation_matrix(
-        otus_absolute,
+        otus_raw_counts,
         threshold=sparcc_threshold,
         x_iter=sparcc_x_iter,
         n_iter=sparcc_n_iter,
         random_seed=seed_sparcc,
     )
-    absolute_corr["SparCC"] = sparcc_corr
+    raw_counts_corr["SparCC"] = sparcc_corr
 
     correlations = {
-        "Absolute": absolute_corr,
+        "Raw counts": raw_counts_corr,
         "Relative": relative_corr,
         "CLR": clr_corr,
     }
@@ -405,8 +405,8 @@ def simulate_metagenomes_pipeline(
     return {
         "correlation_ground_truth": correlation_ground_truth,
         "true_membership": true_membership,
-        "absolute_abundances_ground_truth": absolute_abundances_ground_truth,
-        "otus_absolute": otus_absolute,
+        "raw_counts_abundances_ground_truth": raw_counts_abundances_ground_truth,
+        "otus_raw_counts": otus_raw_counts,
         "otus_relative": otus_relative,
         "otus_clr": otus_clr,
         "correlations": correlations,
@@ -432,7 +432,7 @@ def analyze_metagenomes_pipeline(
     threshold_mode="positive",
     binary_network=True,
     densities=None,
-    reference="Absolute - SparCC",
+    reference="SparCC",
     algorithm="louvain",
     random_seed=None,
 ):
@@ -469,7 +469,7 @@ def analyze_metagenomes_pipeline(
             networks with the same number of edges. Defaults to 30 equally
             spaced values between 0.01 and 0.30.
         reference (str): Reference correlation method used to compare
-            networks and communities. Defaults to "Absolute - SparCC".
+            networks and communities. Defaults to "SparCC".
         algorithm (str): Community detection algorithm. Defaults to
             "louvain".
         random_seed (int or None): Random seed used for SparCC correlation
@@ -528,7 +528,7 @@ def analyze_metagenomes_pipeline(
     normalized = normalize_abundance_all_methods(otu_subject)
 
     abundances = {
-        "Absolute": otu_subject,
+        "Raw counts": otu_subject,
         "Relative": normalized["relative"],
         "CLR": normalized["clr"],
     }
@@ -546,7 +546,7 @@ def analyze_metagenomes_pipeline(
             data
         )
 
-    correlations["Absolute"]["SparCC"] = create_sparcc_correlation_matrix(
+    correlations["Raw counts"]["SparCC"] = create_sparcc_correlation_matrix(
         otu_subject,
         random_seed=random_seed,
     )
@@ -556,7 +556,10 @@ def analyze_metagenomes_pipeline(
 
     for normalization, methods in correlations.items():
         for method, matrix in methods.items():
-            matrices[f"{normalization} - {method}"] = matrix
+            if method == "SparCC":
+                matrices["SparCC"] = matrix
+            else:
+                matrices[f"{normalization} - {method}"] = matrix
 
     # Select common OTUs
     common_otus = otu_subject.columns
@@ -749,6 +752,7 @@ def analyze_metagenomes_pipeline(
         "sequencing_depth": sequencing_depth,
         "n_eff": n_eff,
         "matrices": matrices,
+        "networks": networks,
         "vectors": vectors,
         "correlation_statistics": correlation_statistics,
         "pairwise_rmse": rmse_matrix,

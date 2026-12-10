@@ -25,6 +25,23 @@ def plot_network(graph):
     ig.plot(graph, target=ax, **visual_style)
 
 
+def _method_label(normalization, method):
+    """Return the display label of a correlation method.
+
+    Args:
+        normalization (str): Data representation used.
+        method (str): Correlation estimation method.
+
+    Returns:
+        str: Combined normalization and method label, or "SparCC" when the
+            method is SparCC.
+    """
+    if method == "SparCC":
+        return "SparCC"
+
+    return f"{normalization} - {method}"
+
+
 def plot_simulation_metric(
     simulation_metrics,
     parameter_name,
@@ -101,7 +118,7 @@ def plot_correlation_metric(
             stats.index,
             stats["mean"],
             marker="o",
-            label=f"{normalization} - {method}",
+            label=_method_label(normalization, method),
         )
 
         ax.fill_between(
@@ -164,7 +181,7 @@ def plot_network_metric(
             (line,) = ax.plot(
                 stats.index,
                 stats["mean"],
-                label=f"{normalization} - {method}",
+                label=_method_label(normalization, method),
             )
 
             ax.fill_between(
@@ -177,8 +194,7 @@ def plot_network_metric(
 
         ax.set_xlabel("Correlation threshold")
         ax.set_ylabel(metric.upper())
-        ax.set_title(f"Network reconstruction - {parameter_name} = {value}")
-        ax.set_ylim(0, 1.05)
+        ax.set_title(f"{parameter_name} = {value}")
         ax.legend()
         ax.grid(alpha=0.3)
 
@@ -240,7 +256,9 @@ def plot_network_metric_map(
     ax.tick_params(axis="x", labelrotation=0)
     ax.set_xlabel("Correlation threshold")
     ax.set_ylabel(parameter_name)
-    ax.set_title(f"Network reconstruction - {normalization} - {method}")
+    ax.set_title(
+        f"Network reconstruction - {_method_label(normalization, method)}"
+    )
 
     fig.tight_layout()
 
@@ -287,7 +305,7 @@ def plot_community_metric(
             (line,) = ax.plot(
                 stats.index,
                 stats["mean"],
-                label=f"{normalization} - {method}",
+                label=_method_label(normalization, method),
             )
 
             ax.fill_between(
@@ -383,8 +401,7 @@ def plot_community_metric_map(
     ax.tick_params(axis="x", labelrotation=0)
     ax.set_xlabel("Correlation threshold")
     ax.set_ylabel(parameter_name)
-    ax.set_title(f"{algorithm} - {normalization} - {method}")
-
+    ax.set_title(f"{algorithm} - {_method_label(normalization, method)}")
     fig.tight_layout()
 
     return fig
@@ -461,7 +478,7 @@ def plot_optimal_network_metric(
 
             # Plot the selected metric
             line = ax.plot(
-                x, y, marker="o", label=f"{normalization} - {method}"
+                x, y, marker="o", label=_method_label(normalization, method)
             )[0]
 
             # Plot the standard deviation
@@ -663,3 +680,82 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
 
             fig.savefig(algorithm_path / f"{metric}_map.png", dpi=dpi)
             plt.close(fig)
+
+
+def plot_nrmse_sweeps(sample_results, depth_results):
+    """Compare NRMSE across sample counts and sequencing depths.
+
+    Both panels use a logarithmic x-axis and share a linear y-axis. Lines
+    show the mean across replicates; bands show one standard deviation.
+
+    Args:
+        sample_results (dict): Concatenated results from the n_sample sweep.
+        depth_results (dict): Concatenated results from the sequencing_depth
+            sweep.
+
+    Returns:
+        matplotlib.figure.Figure: Two-panel NRMSE comparison.
+    """
+    sweeps = [
+        (sample_results, "n_sample", "A. Number of samples"),
+        (depth_results, "sequencing_depth", "B. Mean sequencing depth"),
+    ]
+    method_columns = ["normalization", "method"]
+    methods = sorted(
+        {
+            (normalization, method)
+            for results, _, _ in sweeps
+            for normalization, method in results["error_values"][
+                method_columns
+            ].itertuples(index=False, name=None)
+        }
+    )
+    colors = dict(
+        zip(methods, sns.color_palette("tab10", len(methods)), strict=True)
+    )
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5), sharey=True)
+    legend_handles = {}
+
+    for ax, (results, parameter, xlabel) in zip(axes, sweeps, strict=True):
+        values = results["simulation_metrics"][["simulation_id", parameter]]
+        errors = results["error_values"].merge(
+            values, on="simulation_id", validate="many_to_one"
+        )
+
+        if errors.empty or not errors[parameter].gt(0).all():
+            raise ValueError(f"{parameter} must contain positive values.")
+
+        for key, group in errors.groupby(method_columns):
+            stats = group.groupby(parameter)["nrmse"].agg(["mean", "std"])
+            x = stats.index.to_numpy(dtype=float)
+            mean = stats["mean"].to_numpy()
+            std = stats["std"].to_numpy()
+
+            normalization, method = key
+            label = _method_label(normalization, method)
+            (line,) = ax.plot(
+                x, mean, marker="o", color=colors[key], label=label
+            )
+            ax.fill_between(
+                x, mean - std, mean + std, color=colors[key], alpha=0.15
+            )
+            legend_handles.setdefault(label, line)
+
+        baseline = ax.axhline(1, color="black", linestyle="--", linewidth=1)
+        ax.set_xlabel(xlabel)
+        ax.set_xscale("log")
+        ax.grid(alpha=0.25)
+
+    axes[0].set_ylabel("NRMSE")
+    legend_handles["Zero-correlation baseline"] = baseline
+    fig.legend(
+        handles=list(legend_handles.values()),
+        labels=list(legend_handles),
+        loc="lower center",
+        ncol=4,
+        fontsize=8,
+        frameon=False,
+    )
+    fig.tight_layout(rect=(0, 0.15, 1, 0.95))
+    return fig
