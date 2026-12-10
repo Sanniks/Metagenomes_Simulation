@@ -66,8 +66,8 @@ def test_simulate_metagenomes_pipeline_expected_keys(pipeline_result):
     expected_keys = {
         "correlation_ground_truth",
         "true_membership",
-        "absolute_abundances_ground_truth",
-        "otus_absolute",
+        "raw_counts_abundances_ground_truth",
+        "otus_raw_counts",
         "otus_relative",
         "otus_clr",
         "correlations",
@@ -101,11 +101,11 @@ def test_simulate_metagenomes_pipeline_expected_dimensions(pipeline_result):
         n_taxa,
     )
     assert pipeline_result["true_membership"].shape == (n_taxa,)
-    assert pipeline_result["absolute_abundances_ground_truth"].shape == (
+    assert pipeline_result["raw_counts_abundances_ground_truth"].shape == (
         n_sample,
         n_taxa,
     )
-    assert pipeline_result["otus_absolute"].shape == (n_sample, n_taxa)
+    assert pipeline_result["otus_raw_counts"].shape == (n_sample, n_taxa)
     assert pipeline_result["otus_relative"].shape == (n_sample, n_taxa)
 
 
@@ -118,7 +118,7 @@ def test_simulate_metagenomes_pipeline_expected_normalizations(
     WHEN: I execute the simulation pipeline
     THEN: correlations are returned for all abundance representations
     """
-    expected = {"Absolute", "Relative", "CLR"}
+    expected = {"Raw counts", "Relative", "CLR"}
 
     assert set(pipeline_result["correlations"].keys()) == expected
 
@@ -131,7 +131,7 @@ def test_simulate_metagenomes_pipeline_expected_methods(pipeline_result):
     THEN: all expected correlation methods are returned
     """
     expected = {
-        "Absolute": {"Pearson", "Spearman", "Kendall", "SparCC"},
+        "Raw counts": {"Pearson", "Spearman", "Kendall", "SparCC"},
         "Relative": {"Pearson", "Spearman", "Kendall"},
         "CLR": {"Pearson", "Spearman", "Kendall"},
     }
@@ -279,7 +279,7 @@ def test_analyze_metagenomes_pipeline_returns_network_comparisons():
         {"SubjectID": ["S1"] * 6 + ["S2"] * 2},
         index=otu_df.index,
     )
-    reference = "Absolute - Pearson"
+    reference = "Raw counts - Pearson"
 
     result = analyze_metagenomes_pipeline(
         otu_df,
@@ -294,7 +294,7 @@ def test_analyze_metagenomes_pipeline_returns_network_comparisons():
 
     assert result["subject"] == "S1"
     assert result["otu_subject"].index.tolist() == otu_df.index[:6].tolist()
-    assert "Absolute - SparCC" in result["matrices"]
+    assert "SparCC" in result["matrices"]
 
     at_threshold = result["jaccard_metrics"].set_index("method")
     assert at_threshold.loc[reference, "jaccard"] == pytest.approx(1.0)
@@ -325,7 +325,7 @@ def test_analyze_metagenomes_pipeline_binary_network_false():
         index=otu_df.index,
     )
     threshold = 0.45
-    reference = "Absolute - Pearson"
+    reference = "Raw counts - Pearson"
 
     result = analyze_metagenomes_pipeline(
         otu_df,
