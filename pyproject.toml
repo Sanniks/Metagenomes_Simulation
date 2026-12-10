@@ -44,7 +44,6 @@ dependencies = [
   'argcomplete',
   'leidenalg',
   'sparcc @ git+https://github.com/dlegor/SparCC.git@aab88a30a4b9c7e2201ad303e6c09bd60bd54c42',
-  'gudhi',
   'seaborn',
   'tqdm',
   'pyyaml',
