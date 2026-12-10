@@ -1,0 +1,65 @@
+# Experiment information
+
+baseline_parameters:
+
+  # Ground truth parameters
+  community_blocks: [50, 50, 50]
+  n_factors: 5
+  within_factor_density: 0.5
+  between_factor_density: 0.02
+  between_factor_strength: 0.3
+  factor_strength_range: [0.5, 0.9]
+  negative_fraction: 0.2
+  ensure_internal_factor: true
+
+  # Absolute abundance parameters
+  n_sample: 100
+  mean_abundance: 1
+  var_abundance: 0.1
+  taxa_var_abundance: 0.5
+
+  # Sequencing parameters
+  sequencing_depth: 10000
+
+  # Network parameters
+  threshold_mode: positive
+  binary_network: true
+
+  # Community detection parameters
+  community_algorithms:
+    - louvain
+    - leiden
+    - infomap
+    - walktrap
+
+  # SparCC parameters
+  sparcc_threshold: 0.1
+  sparcc_x_iter: 20
+  sparcc_n_iter: 20
+
+sweep_parameters:
+
+  # Ground truth
+  n_factors: [1, 2, 3, 5, 10]
+  within_factor_density: [0.1, 0.3, 0.5, 0.7, 0.9]
+  between_factor_density: [0, 0.01, 0.02, 0.05, 0.1, 0.2]
+  between_factor_strength: [0, 0.1, 0.3, 0.5, 0.7, 1]
+  negative_fraction: [0, 0.1, 0.2, 0.3, 0.5]
+
+  # Absolute abundances
+  n_sample: [20, 50, 100, 200, 500, 1000]
+  var_abundance: [0.01, 0.05, 0.1, 0.5, 1, 2]
+  taxa_var_abundance: [0, 0.1, 0.5, 1, 2, 4]
+
+  # Sequencing
+  sequencing_depth: [500, 1000, 5000, 10000, 50000, 100000]
+
+  community_blocks:
+    - [10, 10, 10]
+    - [20, 20, 20]
+    - [30, 30, 30]
+    - [50, 50, 50]
+    - [100, 100, 100]
+    - [200, 200, 200]
+n_iterations: 30
+starting_seed: 1234

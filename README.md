@@ -128,11 +128,18 @@ Before starting the experiment, the CLI displays a summary of the execution sett
 
 The YAML configuration file defines the baseline simulation parameters, sweep parameters, number of iterations, and starting seed.
 
+The default configuration (`config.yaml`) is intended
+for quick demonstration runs. To reproduce the complete
+simulation experiments, use:
+
+​```bash
+metagenomes_simulation --config config_full.yaml --plot
+​```
 Example configuration:
 
 ```yaml
 baseline_parameters:
-  community_blocks: [50, 50, 50]
+  community_blocks: [20, 20, 20]
   n_factors: 5
   within_factor_density: 0.5
   between_factor_density: 0.02
@@ -153,26 +160,19 @@ baseline_parameters:
 
   community_algorithms:
     - louvain
-    - leiden
-    - infomap
-    - walktrap
 
   sparcc_threshold: 0.1
   sparcc_x_iter: 20
   sparcc_n_iter: 20
 
 sweep_parameters:
-  community_blocks:
-    - [10, 10, 10]
-    - [20, 20, 20]
-    - [50, 50, 50]
-    - [100, 100, 100]
 
-  n_sample: [50, 100, 200, 500]
-  n_factors: [1, 2, 3, 5, 10]
+  n_factors: [1, 3, 5]
+  within_factor_density: [0.1, 0.5, 0.9]
+  n_sample: [50, 100, 200]
   sequencing_depth: [1000, 5000, 10000]
 
-n_iterations: 10
+n_iterations: 3
 starting_seed: 1234
 ```
 
