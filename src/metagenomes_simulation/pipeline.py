@@ -152,7 +152,7 @@ def simulate_metagenomes_pipeline(
             random_seed=seed_ground_truth,
         )
     )
-    raw_counts_abundances_ground_truth = (
+    absolute_abundances_ground_truth = (
         simulate_absolute_abundances_ground_truth(
             correlation_ground_truth,
             n_sample=n_sample,
@@ -163,14 +163,14 @@ def simulate_metagenomes_pipeline(
         )
     )
     otus_raw_counts = simulate_sequencing(
-        raw_counts_abundances_ground_truth,
+        absolute_abundances_ground_truth,
         sequencing_depth=sequencing_depth,
         random_state=seed_sequencing,
     )
 
     # Measure effective number of OTUs with Shannon's entropy
     n_eff_ground_truth = effective_number_of_otus(
-        raw_counts_abundances_ground_truth
+        absolute_abundances_ground_truth
     )
 
     n_eff_observed = effective_number_of_otus(otus_raw_counts)
@@ -405,7 +405,7 @@ def simulate_metagenomes_pipeline(
     return {
         "correlation_ground_truth": correlation_ground_truth,
         "true_membership": true_membership,
-        "raw_counts_abundances_ground_truth": raw_counts_abundances_ground_truth,
+        "absolute_abundances_ground_truth": absolute_abundances_ground_truth,
         "otus_raw_counts": otus_raw_counts,
         "otus_relative": otus_relative,
         "otus_clr": otus_clr,

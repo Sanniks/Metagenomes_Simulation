@@ -66,7 +66,7 @@ def test_simulate_metagenomes_pipeline_expected_keys(pipeline_result):
     expected_keys = {
         "correlation_ground_truth",
         "true_membership",
-        "raw_counts_abundances_ground_truth",
+        "absolute_abundances_ground_truth",
         "otus_raw_counts",
         "otus_relative",
         "otus_clr",
@@ -101,7 +101,7 @@ def test_simulate_metagenomes_pipeline_expected_dimensions(pipeline_result):
         n_taxa,
     )
     assert pipeline_result["true_membership"].shape == (n_taxa,)
-    assert pipeline_result["raw_counts_abundances_ground_truth"].shape == (
+    assert pipeline_result["absolute_abundances_ground_truth"].shape == (
         n_sample,
         n_taxa,
     )
