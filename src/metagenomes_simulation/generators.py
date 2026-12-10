@@ -373,7 +373,7 @@ def create_latent_factor_correlation(
 
     membership = np.repeat(np.arange(n_communities), community_blocks)
 
-    L = np.zeros((n_otu, n_communities * n_factors))
+    L = np.zeros((n_otu, n_communities * n_factors)) # noqa: N806
 
     for i in range(n_otu):
         for community in range(n_communities):
@@ -420,10 +420,10 @@ def create_latent_factor_correlation(
             L[i] = L[i] / norm * np.sqrt(factor_strength)
 
     # Independent variance
-    D = np.diag(1 - np.sum(L**2, axis=1))
+    D = np.diag(1 - np.sum(L**2, axis=1)) # noqa: N806
 
     # Correlation matrix
-    C = L @ L.T + D
+    C = L @ L.T + D # noqa: N806
     # Create correlation DataFrame
     otu_names = [f"OTU_{i + 1}" for i in range(n_otu)]
 
