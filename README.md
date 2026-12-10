@@ -2,7 +2,9 @@
 
 This project investigates how microbial correlation networks inferred from metagenomic sequencing data are affected by different data processing choices and analysis pipelines.
 
-The main objective is to study biases introduced during the construction of microbial networks, considering data generation, preprocessing steps, normalization methods, correlation estimation, and threshold selection.
+Sequencing counts depend on the total number of reads in each sample and do not directly measure the absolute abundances of microorganisms. Relative abundances correct for differences in sequencing depth, but they are compositional data: their sum is constrained to one. This can introduce correlations that do not reflect the original absolute abundances.
+
+The project uses simulated data with known correlations and community memberships to evaluate the effects of normalization, correlation estimation, network construction and community detection. The same analysis techniques are also applied to real 16S rRNA sequencing data to compare the networks obtained by different methods.
 
 ## Installation
 
@@ -20,6 +22,57 @@ python -m pip install -e .
 ```
 
 Python 3.12 or later is required.
+
+## Python Usage
+
+### Synthetic Data
+
+Run a small simulation using the Python package:
+
+```python
+from metagenomes_simulation.pipeline import simulate_metagenomes_pipeline
+
+results = simulate_metagenomes_pipeline(
+    community_blocks=[20, 20, 20],
+    n_sample=100,
+    sequencing_depth=10000,
+    community_algorithms=("louvain",),
+    random_seed=1234,
+)
+
+print(results["error_values"])
+print(results["network_metrics"].head())
+print(results["community_metrics"].head())
+```
+
+The results include simulated abundances and sequencing counts, ground-truth and reconstructed correlation matrices, networks, community partitions and reconstruction metrics.
+
+### Real Data
+
+The real-data pipeline accepts two pandas DataFrames: an OTU count table with samples as rows and OTUs as columns, and a metadata table containing a `SubjectID` column. The tables must share the same ordered sample index.
+
+```python
+import pandas as pd
+from metagenomes_simulation.pipeline import analyze_metagenomes_pipeline
+
+otu_df = pd.read_csv("path/to/otu_table.csv", index_col=0)
+meta_df = pd.read_csv("path/to/metadata.csv", index_col=0)
+
+results = analyze_metagenomes_pipeline(
+    otu_df,
+    meta_df,
+    n_otu=100,
+    threshold_mode="absolute",
+    binary_network=True,
+    reference="SparCC",
+    random_seed=1234,
+)
+
+print(results["pairwise_rmse"])
+print(results["density_jaccard"].head())
+```
+
+By default, the subject with the most samples is selected. Use `n_otu="all"` to analyze all OTUs.
 
 ## Command-Line Interface
 
@@ -127,23 +180,13 @@ Each parameter is swept independently while keeping the remaining parameters fix
 
 Each parameter value is evaluated over multiple simulation iterations. The same set of generated random seeds is used across the values of each parameter sweep.
 
-The dimensionality of the simulated microbial communities can be investigated by varying community_blocks. For this parameter sweep, results are visualized as a function of the total number of OTUs.
+The dimensionality of the simulated microbial communities can be investigated by varying `community_blocks`. For this parameter sweep, results are visualized as a function of the total number of OTUs.
 
 ### Storage and Checkpointing
 
-Simulation results are automatically stored in separate experiment directories, organized by the parameter being investigated.
+Results are saved in separate experiment directories for each parameter sweep, together with the experiment metadata and generated figures.
 
-Each experiment contains:
-
-- Metadata describing the experiment and its parameters.
-- Individual simulation results.
-- Automatically generated figures, if requested.
-
-Completed simulations are saved progressively. Interrupted experiments can be resumed by executing the same command with the same configuration and output directory.
-
-Existing simulation results are recovered from storage, and only missing simulations are executed.
-When multiple compatible checkpoints are available, the most recently updated experiment is recovered.
-The `--force` option creates a new experiment directory while preserving previously saved results.
+Simulations are saved as they finish. To resume an interrupted experiment, run the same command with the same configuration and output directory. Use `--force` to start a new experiment without reusing previous results.
 
 The output directory is organized as follows:
 
@@ -203,19 +246,31 @@ Figures are saved in PNG format, with a configurable resolution.
 
 ## Project Goals
 
-- Simulate realistic correlation matrices, considered as ground truth, from which we simulate the abundances.
-- Simulate metagenomic sequencing with a Poisson-distributed sequencing depth.
-- Construct correlation networks from abundance data.
-- Study how the generation of the microbial abundances changes the metrics ( blocks, community edge density, sequencing depth, correlation intensity).
-- Study how the creation of the correlation network from the simulated sequencing changes the metrics (Different types of normalization, different correlation coefficient calculation, different thresholds, different community detection algorithm).
+- Generate correlation matrices with known community structure and simulate absolute microbial abundances.
+- Simulate sequencing counts with a Poisson-distributed sequencing depth.
+- Investigate the effects of community structure, sample size, sequencing depth and abundance variability on correlation and network reconstruction.
+- Compare normalization methods, correlation estimators, threshold modes, edge weights and community detection algorithms.
+- Apply the analysis pipeline to real sequencing data and compare the agreement between methods when the ground truth is unknown.
 
 ## Metrics and Variables
 
 ### Data Generation
 
-The synthetic ground-truth correlation matrix is generated using a latent-factor model.
+#### Correlation Matrix Generator
 
-The model produces structured correlations within and between microbial communities while ensuring that the resulting correlation matrix is positive definite.
+The ground-truth correlation matrix is generated using a latent factor model. Each OTU is associated with latent factors through a set of loadings. The standardized log-abundances are described by
+
+$$
+\mathbf{Z} = L\mathbf{F} + \boldsymbol{\epsilon},
+$$
+
+where $L$ is the loading matrix, $\mathbf{F}$ contains independent factors with unit variance, and $\boldsymbol{\epsilon}$ represents independent noise. The resulting correlation matrix is
+
+$$
+C = LL^T + \Psi, \qquad \Psi_{ii} = 1 - \sum_k L_{ik}^2.
+$$
+
+Each community has its own set of factors. Sharing factors generates correlations between OTUs, while external loadings introduce correlations between communities. The loadings are scaled to keep the matrix positive definite and its diagonal equal to one.
 
 #### Ground-Truth Parameters
 
@@ -230,72 +285,181 @@ The model produces structured correlations within and between microbial communit
 | `negative_fraction` | Probability of assigning a negative sign to a factor loading. |
 | `ensure_internal_factor` | Ensure that each OTU is associated with at least one latent factor belonging to its own community. |
 
+#### Absolute Abundance Simulator
+
+Each OTU has a characteristic abundance $m_i$, drawn once and kept fixed across samples:
+
+$$
+\ln m_i \sim \mathcal{N}(\ln m_0, \sigma_{\mathrm{taxa}}^2).
+$$
+
+For each sample $s$, the log-abundances are drawn from a multivariate normal distribution:
+
+$$
+\mathbf{W}_s \sim \mathcal{N}(\boldsymbol{\mu}, \sigma^2 C),
+\qquad \mu_i = \ln m_i.
+$$
+
+The absolute abundances are obtained as $X_{si}=\exp(W_{si})$. The ground-truth matrix $C$ describes Pearson correlations between log absolute abundances, rather than between sequencing counts.
+
+#### Sequencing Simulation
+
+For each sample, the sequencing depth $D_s$ is drawn from a Poisson distribution with mean $\lambda$. Reads are assigned to OTUs according to their relative abundances:
+
+$$
+D_s \sim \operatorname{Poisson}(\lambda),
+\qquad p_{si} = \frac{X_{si}}{\sum_j X_{sj}}.
+$$
+
+$$
+\mathbf{Y}_s \sim \operatorname{Multinomial}(D_s, \mathbf{p}_s).
+$$
+
+This step introduces compositionality and sampling noise into the simulated counts.
+
 #### Abundance and Sequencing Parameters
 
 | Parameter | Description |
 | --- | --- |
 | `n_sample` | Number of simulated abundance samples. |
-| `mean_abundance` | Mean parameter of the simulated log-abundance distribution. |
-| `var_abundance` | Variance parameter of the simulated log-abundance distribution. |
-| `taxa_var_abundance` | Variability of the underlying abundance levels across OTUs. |
+| `mean_abundance` | Characteristic abundance scale $m_0$, defining the center of the between-OTU log-abundance distribution. |
+| `var_abundance` | Log-abundance variance within each OTU across samples ($\sigma^2$). |
+| `taxa_var_abundance` | Variance of characteristic log-abundances between OTUs ($\sigma_{\mathrm{taxa}}^2$). |
 | `sequencing_depth` | Expected total number of sequencing reads per sample. |
 
 ### Data Analysis
 
-- Abundance normalization:
-  - Absolute (raw sequencing counts)
-  - Relative abundance (L1 normalization)
-  - Centered log-ratio transformation (CLR)
+#### Normalization Methods
 
-- Correlation coefficient calculation method:
-  - Pearson
-  - Spearman
-  - Kendall
-  - SparCC
+Three representations of the sequencing counts are considered:
 
-- Correlation threshold
+- **Raw counts:** unmodified observed counts, without correcting for sequencing depth.
+- **Relative abundance (L1):** each count is divided by the total number of reads in its sample.
+- **Centered log-ratio (CLR):** the logarithm of each component divided by the geometric mean of the composition:
 
-- Community detection algorithm:
-  - Louvain
-  - Leiden
-  - Infomap
-  - Walktrap
+$$
+\operatorname{clr}(x_i)=\ln\left(\frac{x_i}{g(\mathbf{x})}\right),
+\qquad g(\mathbf{x})=\left(\prod_{j=1}^{p}x_j\right)^{1/p}.
+$$
+
+Before applying CLR, zeros are handled using multiplicative replacement.
+
+#### Correlation Estimators
+
+- **Pearson:** measures the strength and direction of linear association.
+- **Spearman:** applies Pearson correlation to the ranks of the observations.
+- **Kendall:** measures rank association using concordant and discordant pairs, accounting for ties.
+- **SparCC:** estimates correlations between log absolute abundances from compositional data, assuming that strong correlations are sparse.
+
+Pearson, Spearman and Kendall are applied to each of the three data representations, giving nine combinations. SparCC is applied directly to raw counts as a tenth method.
+
+#### Network Construction
+
+Each correlation matrix is converted into an undirected network, with an OTU associated with each node. A threshold $t$ determines which edges are retained:
+
+| Threshold mode | Edge selection rule |
+| --- | --- |
+| `positive` | $r_{ij} \geq t$ |
+| `negative` | $r_{ij} \leq -t$ |
+| `absolute` | $\lvert r_{ij}\rvert \geq t$ |
+
+The default threshold sweep ranges from 0.01 to 0.99 in steps of 0.01.
+
+Networks can be binary or weighted. In weighted networks, edges retain their correlation coefficients, and community detection uses their magnitudes.
+
+#### Community Detection
+
+Four community detection algorithms are supported:
+
+- **Louvain:** modularity optimization.
+- **Leiden:** modularity optimization with partition refinement.
+- **Infomap:** community detection based on the description of random walks.
+- **Walktrap:** community detection based on short random walks.
 
 ### Metrics
 
-Metrics are used to quantify how much the reconstructed networks are different from the starting correlation network.
+For simulated data, reconstructed correlations and networks are compared with the ground truth. Reconstructed community memberships are compared with the original community assignments used by the generator.
 
-- Correlation difference with ground truth:
-  - Bias
-  - Mean Absolute Error (MAE)
-  - Root Mean Square Error (RMSE)
+#### Correlation Reconstruction Metrics
 
-- Network reconstruction:
-  - F1 Score
-  - Jaccard Similarity
-  - Precision
-  - Recall
+The metrics are calculated using the upper triangular entries of the correlation matrices, excluding the diagonal, for the OTUs available in both matrices.
 
-- Community reconstruction:
-  - Adjusted Rand Index (ARI)
-  - Normalized Mutual Information (NMI)
-  - Variation of Information (VI)
+- Bias
+- Mean Absolute Error (MAE)
+- Root Mean Square Error (RMSE)
+- Normalized Root Mean Square Error (NRMSE)
+
+The NRMSE is defined as
+
+$$
+\mathrm{NRMSE} = \frac{\mathrm{RMSE}}{\sqrt{\frac{1}{M}\sum_{i<j}(C_{ij}^{\mathrm{GT}})^2}},
+$$
+
+where $M$ is the number of compared OTU pairs. An NRMSE of one corresponds to predicting zero for every correlation.
+
+All estimators are compared with the same latent Pearson correlation matrix.
+
+#### Network Reconstruction Metrics
+
+The ground-truth network is obtained using a cutoff of $10^{-10}$ in the same threshold mode as the reconstructed networks. Edge reconstruction metrics compare the presence or absence of edges, independently of their weights and signs:
+
+- Precision
+- Recall
+- F1 score
+- Jaccard similarity
+
+The F1 score is also compared with a complete-network baseline. For a ground-truth network of density $d_{\mathrm{GT}}$,
+
+$$
+F_1^{\mathrm{baseline}} = \frac{2d_{\mathrm{GT}}}{1+d_{\mathrm{GT}}},
+\qquad \Delta F_1 = F_1-F_1^{\mathrm{baseline}}.
+$$
+
+#### Community Reconstruction Metrics
+
+- Adjusted Rand Index (ARI)
+- Normalized Mutual Information (NMI)
+- Variation of Information (VI)
+
+These metrics compare the reconstructed communities with the original community assignments.
+
+#### Real-Data Comparison
+
+When no ground truth is available, the pipeline compares the estimated correlation matrices, networks and community partitions rather than measuring reconstruction accuracy.
+
+- Pairwise RMSE between estimated correlation matrices.
+- Correlation mean, standard deviation and fraction of negative coefficients.
+- Network density, average clustering, giant component fraction and modularity.
+- Jaccard similarity and ARI relative to a selected reference method at equal thresholds.
+- Jaccard similarity at equal network densities.
+
+For the equal-density comparison, matrices are aligned to the same set of OTUs. Given $N$ common OTUs and a requested density $d$, each method retains the strongest eligible edges according to the selected threshold mode:
+
+$$
+k = \left\lfloor d\frac{N(N-1)}{2}\right\rfloor.
+$$
+
+The resulting edge sets are compared using Jaccard similarity, with $d/(2-d)$ as an approximate random-network baseline.
 
 #### Additional Simulation Diagnostics
 
-- Effective dimensionality of ground-truth and observed abundance compositions
-- SparCC fallback count
-- SparCC iteration statistics
+- Effective number of OTUs in ground-truth and observed abundance compositions, calculated as the exponential of Shannon entropy.
+- SparCC fallback count.
+- Number of SparCC correlation estimates.
 
 ## Dataset
 
-The main analyses are based on synthetic microbial abundance
-data generated from a known ground-truth correlation matrix.
+The main analyses are based on synthetic microbial abundance data generated from a known ground-truth correlation matrix.
 
-The repository also includes exploratory analysis of publicly
-available real-world data from the study:
+The repository also includes an analysis of publicly available 16S rRNA sequencing data from the HMP2 study:
 
 > **Longitudinal multi-omics of host–microbe dynamics in prediabetes**
+
+The analysis compares CLR–Pearson and SparCC networks for different numbers of OTUs, both at fixed correlation thresholds and at equal network densities. Taxonomic information is also used to study pairs of OTUs that remain in the same community across thresholds.
+
+Unlike the simulations, this analysis measures agreement between methods rather than reconstruction accuracy.
+
+The notebooks provide examples of the simulation pipeline, real-data analysis and visualization of the original sequencing data. To run the real-data examples, set the paths to your local count, metadata and taxonomy tables.
 
 ## Technologies
 
@@ -304,6 +468,7 @@ The project is developed primarily in **Python** and makes use of scientific com
 - NumPy
 - pandas
 - SciPy
+- pynetcor
 - Matplotlib
 - Seaborn
 - igraph
@@ -316,7 +481,7 @@ The project is developed primarily in **Python** and makes use of scientific com
 
 ```text
 data/           Input and processed datasets
-notebooks/      Exploratory and reproducible analyses
+notebooks/      Simulation examples and real-data analysis
 src/            Python package source code
 tests/          Unit and integration tests
 docs/           Sphinx documentation
@@ -334,12 +499,14 @@ src/metagenomes_simulation/
 ├── config.py         Configuration loading and validation
 ├── generators.py     Synthetic data generation
 ├── normalization.py  Abundance normalization
-├── network.py        Correlation and network construction
-├── metrics.py        Reconstruction metrics
-├── pipeline.py       Simulation pipeline
+├── correlation.py    Correlation estimation
+├── network.py        Network construction and comparison
+├── communities.py    Community detection and comparison
+├── raw_processing.py Real-data preprocessing
+├── pipeline.py       Synthetic and real-data analysis pipelines
 ├── experiment.py     Parallel experiment execution
 ├── storage.py        Storage and checkpoint management
-└── plot.py           Visualization of simulation results
+└── plot.py           Visualization
 ```
 
 ## Testing
@@ -347,7 +514,7 @@ src/metagenomes_simulation/
 Install the development dependencies:
 
 ```bash
-pip install -e ".[dev]"
+python -m pip install -e ".[dev]"
 ```
 
 Run the tests:
@@ -397,5 +564,8 @@ See [LICENCE.txt](LICENCE.txt) for details.
 
 - Becsei Á, Fuschi A, Otani S, Kant R, Weinstein I, Alba P, Stéger J, Visontai D, Brinch C, de Graaf M, Schapendonk CME, Battisti A, De Cesare A, Oliveri C, Troja F, Sironen T, Vapalahti O, Pasquali F, Bányai K, Makó M, Pollner P, Merlotti A, Koopmans M, Csabai I, Remondini D, Aarestrup FM, Munk P. Time-series sewage metagenomics distinguishes seasonal, human-derived and environmental microbial communities potentially allowing source-attributed surveillance. Nat Commun. 2024 Aug 30;15(1):7551. doi: 10.1038/s41467-024-51957-8. Erratum in: Nat Commun. 2024 Oct 17;15(1):8953. doi: 10.1038/s41467-024-53282-6. PMID: 39215001; PMCID: PMC11364805.
 
-- Friedman J, Alm EJ (2012) Inferring Correlation Networks from Genomic Survey Data. PLoS Comput Biol 8(9): e1002687. doi:10.1371/
-journal.pcbi.1002687
+- Friedman J, Alm EJ (2012) Inferring Correlation Networks from Genomic Survey Data. PLoS Comput Biol 8(9): e1002687. <https://doi.org/10.1371/journal.pcbi.1002687>
+
+- Aitchison, J. (1982). The Statistical Analysis of Compositional Data. Journal of the Royal Statistical Society: Series B, 44(2), 139–160. <https://doi.org/10.1111/j.2517-6161.1982.tb01195.x>
+
+- Hubert, L.; Arabie, P. (1985). Comparing Partitions. Journal of Classification, 2, 193–218. <https://doi.org/10.1007/BF01908075>
