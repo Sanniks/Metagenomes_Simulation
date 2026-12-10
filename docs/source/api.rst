@@ -44,8 +44,8 @@ Community Detection and Comparison
    :undoc-members:
    :show-inheritance:
 
-Simulation Pipeline
--------------------
+Analysis Pipelines
+------------------
 
 .. automodule:: metagenomes_simulation.pipeline
    :members:

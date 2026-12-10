@@ -24,11 +24,12 @@ extensions = [
     "sphinx.ext.viewcode",
     "sphinx.ext.intersphinx",
     "sphinx_rtd_theme",
+    "myst_parser",
 ]
 
 templates_path = []
 exclude_patterns = ["_build", "**.ipynb_checkpoints"]
-
+myst_enable_extensions = ["dollarmath"]
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
