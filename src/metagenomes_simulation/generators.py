@@ -373,7 +373,7 @@ def create_latent_factor_correlation(
 
     membership = np.repeat(np.arange(n_communities), community_blocks)
 
-    L = np.zeros((n_otu, n_communities * n_factors)) # noqa: N806
+    L = np.zeros((n_otu, n_communities * n_factors))  # noqa: N806
 
     for i in range(n_otu):
         for community in range(n_communities):
@@ -420,10 +420,10 @@ def create_latent_factor_correlation(
             L[i] = L[i] / norm * np.sqrt(factor_strength)
 
     # Independent variance
-    D = np.diag(1 - np.sum(L**2, axis=1)) # noqa: N806
+    D = np.diag(1 - np.sum(L**2, axis=1))  # noqa: N806
 
     # Correlation matrix
-    C = L @ L.T + D # noqa: N806
+    C = L @ L.T + D  # noqa: N806
     # Create correlation DataFrame
     otu_names = [f"OTU_{i + 1}" for i in range(n_otu)]
 
@@ -568,15 +568,22 @@ def simulate_absolute_abundances_ground_truth(
 
 
 def simulate_sequencing(
-    abundance_matrix, sequencing_depth=1000, random_state=None
+    abundance_matrix,
+    sequencing_depth=1000,
+    random_state=None,
+    sequencing_depth_log_variance=0.0,
 ):
     """Simulate sequencing counts from an absolute abundance matrix.
 
     Convert absolute abundances into relative abundances and simulate
     sequencing counts for each sample using a multinomial distribution.
 
-    The sequencing depth of each sample is independently drawn from a
-    Poisson distribution with mean sequencing_depth.
+    The sequencing depth of each sample is drawn from a Poisson
+    distribution. Its rate can vary across samples according to a log-normal
+    distribution, while preserving the expected sequencing depth.
+
+    When sequencing_depth_log_variance is zero, all samples share the same
+    Poisson rate.
 
     Args:
         abundance_matrix (pd.DataFrame): Absolute abundances with samples in
@@ -586,6 +593,8 @@ def simulate_sequencing(
             to 1000.
         random_state (int or None): Random seed for reproducibility.
             Defaults to None.
+        sequencing_depth_log_variance (float): Variance of the
+            log-transformed Poisson rate across samples. Defaults to 0.0.
 
     Returns:
         pd.DataFrame: Integer sequencing counts with samples in rows and
@@ -606,10 +615,17 @@ def simulate_sequencing(
         not isinstance(sequencing_depth, (int, float))
         or not np.isfinite(sequencing_depth)
         or sequencing_depth <= 0
-        or not float(sequencing_depth).is_integer()
     ):
         raise ValueError("sequencing_depth must be a positive integer.")
 
+    if (
+        not isinstance(sequencing_depth_log_variance, (int, float))
+        or not np.isfinite(sequencing_depth_log_variance)
+        or sequencing_depth_log_variance < 0
+    ):
+        raise ValueError(
+            "sequencing_depth_log_variance must be finite and non-negative."
+        )
     if random_state is not None and not isinstance(random_state, int):
         raise ValueError("random_state must be an integer or None.")
 
@@ -617,10 +633,16 @@ def simulate_sequencing(
 
     n_sample = abundance_matrix.shape[0]
 
-    depths = rng.poisson(
-        lam=sequencing_depth,
-        size=n_sample,
-    )
+    if sequencing_depth_log_variance == 0:
+        depths = rng.poisson(lam=sequencing_depth, size=n_sample)
+    else:
+        mean_depths = rng.lognormal(
+            mean=np.log(sequencing_depth) - sequencing_depth_log_variance / 2,
+            sigma=np.sqrt(sequencing_depth_log_variance),
+            size=n_sample,
+        )
+
+        depths = rng.poisson(lam=mean_depths)
 
     relative_abundance_matrix = absolute_to_relative_abundance(
         abundance_matrix
