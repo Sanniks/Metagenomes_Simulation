@@ -491,7 +491,7 @@ The metrics are calculated using the upper triangular entries of the correlation
 The NRMSE is defined as
 
 $$
-\mathrm{NRMSE} = \frac{\mathrm{RMSE}}{\sqrt{\frac{1}{M}\sum_{i<j}(C_{ij}^{\mathrm{GT}})^2}},
+\mathrm{NRMSE} = \frac{\mathrm{RMSE}}{\sqrt{\frac{1}{M}\sum_{j>i}(C_{ij}^{\mathrm{GT}})^2}},
 $$
 
 where $M$ is the number of compared OTU pairs. An NRMSE of one corresponds to predicting zero for every correlation.
