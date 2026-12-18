@@ -1,5 +1,7 @@
 """Detect and compare network community structures."""
 
+import random
+
 import igraph as ig
 import leidenalg
 
@@ -31,7 +33,7 @@ def community_louvain(graph, weight_enabled=False):
         return graph.community_multilevel()
 
 
-def community_leiden(graph, weight_enabled=False):
+def community_leiden(graph, weight_enabled=False, random_seed=None):
     """Detect communities through Leiden modularity optimization.
 
     Leiden refines a modularity partition to avoid poorly connected groups
@@ -43,6 +45,7 @@ def community_leiden(graph, weight_enabled=False):
         graph (ig.Graph): Network whose nodes will be partitioned.
         weight_enabled (bool): Whether to use absolute edge weights.
             Defaults to False.
+        random_seed (int or None): Random seed for reproducibility.
 
     Returns:
         ig.VertexClustering or None: Detected partition, or None when the
@@ -51,19 +54,17 @@ def community_leiden(graph, weight_enabled=False):
     if not graph.es:
         return None
 
+    edge_weights = None
+
     if weight_enabled:
         edge_weights = [abs(w) for w in graph.es["weight"]]
-        return leidenalg.find_partition(
-            graph,
-            leidenalg.ModularityVertexPartition,
-            weights=edge_weights,
-        )
 
-    else:
-        return leidenalg.find_partition(
-            graph,
-            leidenalg.ModularityVertexPartition,
-        )
+    return leidenalg.find_partition(
+        graph,
+        leidenalg.ModularityVertexPartition,
+        weights=edge_weights,
+        seed=random_seed,
+    )
 
 
 def community_infomap(graph, weight_enabled=False):
@@ -119,7 +120,9 @@ def community_walktrap(graph, weight_enabled=False):
         return graph.community_walktrap().as_clustering()
 
 
-def find_communities(graph, weight_enabled=False, algorithm="louvain"):
+def find_communities(
+    graph, weight_enabled=False, algorithm="louvain", random_seed=None
+):
     """Dispatch community detection to one of the supported algorithms.
 
     Supported algorithms are Louvain, Leiden, Infomap, and Walktrap. Edge
@@ -134,6 +137,7 @@ def find_communities(graph, weight_enabled=False, algorithm="louvain"):
             Defaults to False.
         algorithm (str): One of "louvain", "leiden", "infomap", or
             "walktrap". Defaults to "louvain".
+        random_seed (int or None): Random seed for reproducibility.
 
     Returns:
         ig.VertexClustering or None: Detected partition, or None when the
@@ -146,9 +150,19 @@ def find_communities(graph, weight_enabled=False, algorithm="louvain"):
         return None
 
     algorithm = algorithm.lower()
+
+    if algorithm == "leiden":
+        return community_leiden(
+            graph,
+            weight_enabled=weight_enabled,
+            random_seed=random_seed,
+        )
+
+    if random_seed is not None:
+        ig.set_random_number_generator(random.Random(random_seed))
+
     algorithms = {
         "louvain": community_louvain,
-        "leiden": community_leiden,
         "infomap": community_infomap,
         "walktrap": community_walktrap,
     }
