@@ -140,9 +140,8 @@ def parse_args():
         "--force",
         action="store_true",
         help=(
-            "Force the recomputation of all simulations, "
-            "overwriting previously stored results instead "
-            "of recovering them from storage."
+            "Create new experiment checkpoints instead of "
+            "recovering existing ones."
         ),
     )
 
