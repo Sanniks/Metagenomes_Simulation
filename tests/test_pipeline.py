@@ -30,6 +30,7 @@ parameters = {
     "taxa_var_abundance": 0.5,
     # Sequencing parameters
     "sequencing_depth": 1000,
+    "sequencing_depth_log_variance": 0.3,
     # SparCC parameters
     "sparcc_threshold": 0.1,
     "sparcc_x_iter": 20,
