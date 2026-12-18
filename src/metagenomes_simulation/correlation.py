@@ -75,7 +75,7 @@ def create_sparcc_correlation_matrix(
         )
 
         # Handle invalid correlations missed by SparCC
-        if np.any(np.abs(corr) > 1 + 1e-3):
+        if not np.isfinite(corr).all() or np.any(np.abs(corr) > 1 + 1e-3):
             corr, _ = run_clr(fractions)
             fallback = True
 
