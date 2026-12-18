@@ -1,6 +1,7 @@
 """Configure and execute parallel simulation experiments."""
 
 from itertools import product
+from pathlib import Path
 
 import multiprocess
 import numpy as np
@@ -8,12 +9,15 @@ import pandas as pd
 from pathos.multiprocessing import ProcessingPool as Pool
 from tqdm.auto import tqdm
 
+from metagenomes_simulation.config import load_params
 from metagenomes_simulation.network import network_density
 from metagenomes_simulation.storage import Storage
 
 multiprocess.set_start_method("spawn", force=True)
 
-
+# --------------------------
+# Experiment configuration
+# --------------------------
 def build_experiment_grid(
     baseline_parameters,
     parameter_name,
@@ -59,73 +63,9 @@ def build_experiment_grid(
 
     return configurations
 
-
-def concatenate_results(results):
-    """Concatenate the results of multiple simulations.
-
-    Args:
-        results (list of dict): List of simulation results containing error
-            values, network metrics, community metrics, and simulation
-            metrics.
-
-    Returns:
-        dict: Dictionary containing the four concatenated DataFrames.
-    """
-    error_values = []
-    network_metrics = []
-    community_metrics = []
-    simulation_metrics = []
-
-    for simulation_id, result in enumerate(results):
-        seed = result["parameters"]["random_seed"]
-
-        error_values.append(
-            result["error_values"].assign(
-                simulation_id=simulation_id,
-                random_seed=seed,
-            )
-        )
-
-        network_metrics.append(
-            result["network_metrics"].assign(
-                simulation_id=simulation_id,
-                random_seed=seed,
-            )
-        )
-
-        community_metrics.append(
-            result["community_metrics"].assign(
-                simulation_id=simulation_id,
-                random_seed=seed,
-            )
-        )
-
-        simulation_metrics.append(
-            {
-                "simulation_id": simulation_id,
-                **result["parameters"],
-                **result["simulation_metrics"],
-            }
-        )
-
-    return {
-        "error_values": pd.concat(error_values, ignore_index=True),
-        "network_metrics": pd.concat(network_metrics, ignore_index=True),
-        "community_metrics": pd.concat(community_metrics, ignore_index=True),
-        "simulation_metrics": pd.DataFrame(simulation_metrics),
-    }
-
-
-def load_sweep(path):
-    """Load and concatenate simulation results from a checkpoint."""
-    checkpoint = Storage.from_path(path)
-    data = checkpoint.load_all()["data"]
-
-    results = []
-    for i in range(len(data)):
-        results.append(data[f"simulation_{i}"])
-
-    return concatenate_results(results)
+# --------------------------
+# Simulation execution
+# --------------------------
 
 
 def compute_ground_truth_diagnostics(
@@ -296,3 +236,136 @@ def run_parameter_sweep(
         return concatenate_results(results)
 
     return results
+
+# --------------------------
+# Result collection and retrieval
+# --------------------------
+
+def concatenate_results(results):
+    """Concatenate the results of multiple simulations.
+
+    Args:
+        results (list of dict): List of simulation results containing error
+            values, network metrics, community metrics, and simulation
+            metrics.
+
+    Returns:
+        dict: Dictionary containing the four concatenated DataFrames.
+    """
+    error_values = []
+    network_metrics = []
+    community_metrics = []
+    simulation_metrics = []
+
+    for simulation_id, result in enumerate(results):
+        seed = result["parameters"]["random_seed"]
+
+        error_values.append(
+            result["error_values"].assign(
+                simulation_id=simulation_id,
+                random_seed=seed,
+            )
+        )
+
+        network_metrics.append(
+            result["network_metrics"].assign(
+                simulation_id=simulation_id,
+                random_seed=seed,
+            )
+        )
+
+        community_metrics.append(
+            result["community_metrics"].assign(
+                simulation_id=simulation_id,
+                random_seed=seed,
+            )
+        )
+
+        simulation_metrics.append(
+            {
+                "simulation_id": simulation_id,
+                **result["parameters"],
+                **result["simulation_metrics"],
+            }
+        )
+
+    return {
+        "error_values": pd.concat(error_values, ignore_index=True),
+        "network_metrics": pd.concat(network_metrics, ignore_index=True),
+        "community_metrics": pd.concat(community_metrics, ignore_index=True),
+        "simulation_metrics": pd.DataFrame(simulation_metrics),
+    }
+
+
+def find_sweep_paths(config_path, root="results"):
+    """Find completed sweep checkpoints matching a configuration.
+
+    Args:
+        config_path (str or Path): Path to the YAML configuration.
+        root (str or Path): Root directory containing experiment results.
+
+    Returns:
+        dict: Checkpoint directory names by experimental parameter.
+    """
+    config = load_params(config_path)
+    sweep_paths = {}
+
+    for parameter, values in config["sweep_parameters"].items():
+        parameters = {
+            "baseline_parameters": config["baseline_parameters"],
+            "parameter_name": parameter,
+            "parameter_values": values,
+            "n_iterations": config["n_iterations"],
+            "starting_seed": config["starting_seed"],
+        }
+
+        n_simulations = len(values) * config["n_iterations"]
+        matches = []
+
+        for path in (Path(root) / parameter).iterdir():
+            if not (path / "metadata.pkl").is_file():
+                continue
+
+            storage = Storage.from_path(path)
+
+            if not Storage._parameters_equal(
+                storage.metadata["parameters"], parameters
+            ):
+                continue
+
+            if len(storage.keys()) != n_simulations:
+                continue
+
+            if not all(
+                storage.exists(f"simulation_{i}") for i in range(n_simulations)
+            ):
+                continue
+
+            matches.append(path)
+
+        if not matches:
+            raise FileNotFoundError(
+                f"No completed checkpoint found for {parameter}."
+            )
+
+        if len(matches) > 1:
+            raise ValueError(
+                f"Multiple matching checkpoints found for {parameter}: "
+                f"{matches}"
+            )
+
+        sweep_paths[parameter] = matches[0].name
+
+    return sweep_paths
+
+
+def load_sweep(path):
+    """Load and concatenate simulation results from a checkpoint."""
+    checkpoint = Storage.from_path(path)
+    data = checkpoint.load_all()["data"]
+
+    results = []
+    for i in range(len(data)):
+        results.append(data[f"simulation_{i}"])
+
+    return concatenate_results(results)

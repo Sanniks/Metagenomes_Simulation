@@ -3,11 +3,13 @@
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from metagenomes_simulation.experiment import (
     build_experiment_grid,
     compute_ground_truth_diagnostics,
     concatenate_results,
+    find_sweep_paths,
     load_sweep,
     run_parameter_sweep,
     run_simulation,
@@ -100,11 +102,11 @@ def test_build_experiment_grid_parameter_values():
     )
 
     for value in values:
-        sum = 0
+        count = 0
         for config in configurations:
             if config["n_sample"] == value:
-                sum = sum + 1
-        assert sum == 3
+                count += 1
+        assert count == 3
 
 
 def test_build_experiment_grid_reproducibility():
@@ -165,6 +167,50 @@ def test_build_experiment_grid_invalid_iterations():
         build_experiment_grid(
             parameters, "n_sample", [20, 50], n_iterations=-1
         )
+
+
+# -----------------------------------------
+# TEST compute_ground_truth_diagnostics
+# -----------------------------------------
+
+
+def test_compute_ground_truth_diagnostics():
+    """Test the computation of ground-truth diagnostics.
+
+    GIVEN: a known correlation matrix and its network
+    WHEN: I compute the ground-truth diagnostics
+    THEN: the expected metric values are returned
+    """
+    correlation = pd.DataFrame(
+        [
+            [1.0, 0.5, -0.25],
+            [0.5, 1.0, 0.0],
+            [-0.25, 0.0, 1.0],
+        ],
+        index=["A", "B", "C"],
+        columns=["A", "B", "C"],
+    )
+
+    network = create_network_from_correlation_matrix(
+        correlation,
+        threshold=1e-10,
+        threshold_mode="positive",
+        binary_network=True,
+    )
+
+    metrics = compute_ground_truth_diagnostics(correlation, network)
+
+    assert metrics["ground_truth_correlation_rms"] == (
+        pytest.approx(np.sqrt(0.3125 / 3))
+    )
+    assert metrics["ground_truth_correlation_mean"] == (
+        pytest.approx(0.25 / 3)
+    )
+    assert metrics["ground_truth_correlation_mean_absolute"] == (
+        pytest.approx(0.75 / 3)
+    )
+    assert metrics["ground_truth_negative_fraction"] == (pytest.approx(1 / 3))
+    assert metrics["ground_truth_network_density"] == (pytest.approx(1 / 3))
 
 
 # -----------------------------------------
@@ -235,130 +281,6 @@ def test_run_simulation_summary_metrics(simulation_result):
     assert metrics["sparcc_n_iter"] == parameters["sparcc_n_iter"]
 
     assert 0 <= metrics["sparcc_fallback_count"] <= metrics["sparcc_n_iter"]
-
-
-# -----------------------------------------
-# TEST concatenate_results
-# -----------------------------------------
-
-
-def test_concatenate_results_work_correctly():
-    """This tests that simulation results are concatenated correctly.
-
-    GIVEN: the results of two simulations with different parameters
-    WHEN: I concatenate the results
-    THEN: each dataframe contains the results of both simulations
-        and their corresponding identifiers
-    """
-    results = [
-        {
-            "parameters": {
-                "random_seed": 123,
-                "n_sample": 20,
-            },
-            "error_values": pd.DataFrame({"error": [0.1, 0.2]}),
-            "network_metrics": pd.DataFrame({"f1": [0.8, 0.9]}),
-            "community_metrics": pd.DataFrame({"ari": [0.6, 0.7]}),
-            "simulation_metrics": {"n_eff": 10},
-        },
-        {
-            "parameters": {
-                "random_seed": 456,
-                "n_sample": 30,
-            },
-            "error_values": pd.DataFrame({"error": [0.3, 0.4]}),
-            "network_metrics": pd.DataFrame({"f1": [0.5, 0.6]}),
-            "community_metrics": pd.DataFrame({"ari": [0.8, 0.9]}),
-            "simulation_metrics": {"n_eff": 15},
-        },
-    ]
-
-    concatenated = concatenate_results(results)
-
-    expected_error_values = pd.DataFrame(
-        {
-            "error": [0.1, 0.2, 0.3, 0.4],
-            "simulation_id": [0, 0, 1, 1],
-            "random_seed": [123, 123, 456, 456],
-        }
-    )
-
-    expected_network_metrics = pd.DataFrame(
-        {
-            "f1": [0.8, 0.9, 0.5, 0.6],
-            "simulation_id": [0, 0, 1, 1],
-            "random_seed": [123, 123, 456, 456],
-        }
-    )
-
-    expected_community_metrics = pd.DataFrame(
-        {
-            "ari": [0.6, 0.7, 0.8, 0.9],
-            "simulation_id": [0, 0, 1, 1],
-            "random_seed": [123, 123, 456, 456],
-        }
-    )
-
-    expected_simulation_metrics = pd.DataFrame(
-        {
-            "simulation_id": [0, 1],
-            "random_seed": [123, 456],
-            "n_sample": [20, 30],
-            "n_eff": [10, 15],
-        }
-    )
-
-    pd.testing.assert_frame_equal(
-        concatenated["error_values"], expected_error_values
-    )
-
-    pd.testing.assert_frame_equal(
-        concatenated["network_metrics"], expected_network_metrics
-    )
-
-    pd.testing.assert_frame_equal(
-        concatenated["community_metrics"], expected_community_metrics
-    )
-
-    pd.testing.assert_frame_equal(
-        concatenated["simulation_metrics"], expected_simulation_metrics
-    )
-
-
-# ---------------------------------------------------------------------------
-# TEST load_sweep
-# ---------------------------------------------------------------------------
-
-
-def test_load_sweep(tmp_path):
-    """Test loading simulation results from a checkpoint.
-
-    GIVEN: a checkpoint containing simulation results
-    WHEN: I load the parameter sweep
-    THEN: the concatenated results are returned
-    """
-    storage = Storage(
-        topic="test_sweep",
-        parameters={"n_sample": 100},
-        root=tmp_path,
-    )
-
-    for i in range(2):
-        result = {
-            "parameters": {"random_seed": i},
-            "error_values": pd.DataFrame({"nrmse": [0.2]}),
-            "network_metrics": pd.DataFrame({"f1": [0.6]}),
-            "community_metrics": pd.DataFrame({"ari": [0.8]}),
-            "simulation_metrics": {"n_otu": 100},
-        }
-        storage.save(f"simulation_{i}", result)
-
-    results = load_sweep(storage.path)
-
-    assert len(results["error_values"]) == 2
-    assert len(results["network_metrics"]) == 2
-    assert len(results["community_metrics"]) == 2
-    assert len(results["simulation_metrics"]) == 2
 
 
 # -----------------------------------------
@@ -547,44 +469,237 @@ def test_run_parameter_sweep_incompatible_storage(
 
 
 # -----------------------------------------
-# TEST compute_ground_truth
+# TEST concatenate_results
 # -----------------------------------------
 
 
-def test_compute_ground_truth_diagnostics():
-    """Test the computation of ground-truth diagnostics.
+def test_concatenate_results_work_correctly():
+    """This tests that simulation results are concatenated correctly.
 
-    GIVEN: a known correlation matrix and its network
-    WHEN: I compute the ground-truth diagnostics
-    THEN: the expected metric values are returned
+    GIVEN: the results of two simulations with different parameters
+    WHEN: I concatenate the results
+    THEN: each dataframe contains the results of both simulations
+        and their corresponding identifiers
     """
-    correlation = pd.DataFrame(
-        [
-            [1.0, 0.5, -0.25],
-            [0.5, 1.0, 0.0],
-            [-0.25, 0.0, 1.0],
-        ],
-        index=["A", "B", "C"],
-        columns=["A", "B", "C"],
+    results = [
+        {
+            "parameters": {
+                "random_seed": 123,
+                "n_sample": 20,
+            },
+            "error_values": pd.DataFrame({"error": [0.1, 0.2]}),
+            "network_metrics": pd.DataFrame({"f1": [0.8, 0.9]}),
+            "community_metrics": pd.DataFrame({"ari": [0.6, 0.7]}),
+            "simulation_metrics": {"n_eff": 10},
+        },
+        {
+            "parameters": {
+                "random_seed": 456,
+                "n_sample": 30,
+            },
+            "error_values": pd.DataFrame({"error": [0.3, 0.4]}),
+            "network_metrics": pd.DataFrame({"f1": [0.5, 0.6]}),
+            "community_metrics": pd.DataFrame({"ari": [0.8, 0.9]}),
+            "simulation_metrics": {"n_eff": 15},
+        },
+    ]
+
+    concatenated = concatenate_results(results)
+
+    expected_error_values = pd.DataFrame(
+        {
+            "error": [0.1, 0.2, 0.3, 0.4],
+            "simulation_id": [0, 0, 1, 1],
+            "random_seed": [123, 123, 456, 456],
+        }
     )
 
-    network = create_network_from_correlation_matrix(
-        correlation,
-        threshold=1e-10,
-        threshold_mode="positive",
-        binary_network=True,
+    expected_network_metrics = pd.DataFrame(
+        {
+            "f1": [0.8, 0.9, 0.5, 0.6],
+            "simulation_id": [0, 0, 1, 1],
+            "random_seed": [123, 123, 456, 456],
+        }
     )
 
-    metrics = compute_ground_truth_diagnostics(correlation, network)
+    expected_community_metrics = pd.DataFrame(
+        {
+            "ari": [0.6, 0.7, 0.8, 0.9],
+            "simulation_id": [0, 0, 1, 1],
+            "random_seed": [123, 123, 456, 456],
+        }
+    )
 
-    assert metrics["ground_truth_correlation_rms"] == (
-        pytest.approx(np.sqrt(0.3125 / 3))
+    expected_simulation_metrics = pd.DataFrame(
+        {
+            "simulation_id": [0, 1],
+            "random_seed": [123, 456],
+            "n_sample": [20, 30],
+            "n_eff": [10, 15],
+        }
     )
-    assert metrics["ground_truth_correlation_mean"] == (
-        pytest.approx(0.25 / 3)
+
+    pd.testing.assert_frame_equal(
+        concatenated["error_values"], expected_error_values
     )
-    assert metrics["ground_truth_correlation_mean_absolute"] == (
-        pytest.approx(0.75 / 3)
+
+    pd.testing.assert_frame_equal(
+        concatenated["network_metrics"], expected_network_metrics
     )
-    assert metrics["ground_truth_negative_fraction"] == (pytest.approx(1 / 3))
-    assert metrics["ground_truth_network_density"] == (pytest.approx(1 / 3))
+
+    pd.testing.assert_frame_equal(
+        concatenated["community_metrics"], expected_community_metrics
+    )
+
+    pd.testing.assert_frame_equal(
+        concatenated["simulation_metrics"], expected_simulation_metrics
+    )
+
+
+# -----------------------------------------
+# TEST load_sweep
+# -----------------------------------------
+
+
+def test_load_sweep(tmp_path):
+    """Test loading simulation results from a checkpoint.
+
+    GIVEN: a checkpoint containing simulation results
+    WHEN: I load the parameter sweep
+    THEN: the concatenated results are returned
+    """
+    storage = Storage(
+        topic="test_sweep",
+        parameters={"n_sample": 100},
+        root=tmp_path,
+    )
+
+    for i in range(2):
+        result = {
+            "parameters": {"random_seed": i},
+            "error_values": pd.DataFrame({"nrmse": [0.2]}),
+            "network_metrics": pd.DataFrame({"f1": [0.6]}),
+            "community_metrics": pd.DataFrame({"ari": [0.8]}),
+            "simulation_metrics": {"n_otu": 100},
+        }
+        storage.save(f"simulation_{i}", result)
+
+    results = load_sweep(storage.path)
+
+    assert len(results["error_values"]) == 2
+    assert len(results["network_metrics"]) == 2
+    assert len(results["community_metrics"]) == 2
+    assert len(results["simulation_metrics"]) == 2
+
+
+# -----------------------------------------
+# TEST find_sweep_paths
+# -----------------------------------------
+
+
+@pytest.fixture
+def sweep_config(tmp_path):
+    """Provide a small sweep configuration and its YAML file."""
+    config = {
+        "baseline_parameters": {"n_sample": 100},
+        "sweep_parameters": {"n_sample": [20, 50]},
+        "n_iterations": 1,
+        "starting_seed": 1234,
+    }
+
+    config_path = tmp_path / "config.yaml"
+
+    with open(config_path, "w", encoding="utf-8") as file:
+        yaml.safe_dump(config, file)
+
+    parameters = {
+        "baseline_parameters": config["baseline_parameters"],
+        "parameter_name": "n_sample",
+        "parameter_values": [20, 50],
+        "n_iterations": 1,
+        "starting_seed": 1234,
+    }
+
+    return config_path, parameters
+
+
+def test_find_sweep_paths(tmp_path, sweep_config):
+    """Test the search for completed simulation sweeps.
+
+    GIVEN: two completed checkpoints with different configurations
+    WHEN: I search for the sweep
+    THEN: only the matching checkpoint directory is returned
+    """
+    config_path, parameters = sweep_config
+
+    storage = Storage(
+        topic="n_sample",
+        parameters=parameters,
+        root=tmp_path,
+    )
+
+    storage.save("simulation_0", {})
+    storage.save("simulation_1", {})
+
+    different_storage = Storage(
+        topic="n_sample",
+        parameters={**parameters, "starting_seed": 4321},
+        root=tmp_path,
+    )
+
+    different_storage.save("simulation_0", {})
+    different_storage.save("simulation_1", {})
+
+    paths = find_sweep_paths(config_path, root=tmp_path)
+
+    assert paths == {"n_sample": storage.path.name}
+
+
+def test_find_sweep_paths_incomplete(tmp_path, sweep_config):
+    """Test the rejection of incomplete checkpoints.
+
+    GIVEN: a partially completed checkpoint
+    WHEN: I search for the sweep
+    THEN: a FileNotFoundError is raised
+    """
+    config_path, parameters = sweep_config
+
+    storage = Storage(
+        topic="n_sample",
+        parameters=parameters,
+        root=tmp_path,
+    )
+
+    storage.save("simulation_0", {})
+
+    with pytest.raises(FileNotFoundError):
+        find_sweep_paths(config_path, root=tmp_path)
+
+    storage.save("simulation_2", {})
+
+    with pytest.raises(FileNotFoundError):
+        find_sweep_paths(config_path, root=tmp_path)
+
+
+def test_find_sweep_paths_multiple_matches(tmp_path, sweep_config):
+    """Test the handling of multiple matching checkpoints.
+
+    GIVEN: two completed checkpoints with identical parameters
+    WHEN: I search for the sweep
+    THEN: a ValueError is raised
+    """
+    config_path, parameters = sweep_config
+
+    for _ in range(2):
+        storage = Storage(
+            topic="n_sample",
+            parameters=parameters,
+            root=tmp_path,
+            force_new=True,
+        )
+
+        storage.save("simulation_0", {})
+        storage.save("simulation_1", {})
+
+    with pytest.raises(ValueError):
+        find_sweep_paths(config_path, root=tmp_path)
