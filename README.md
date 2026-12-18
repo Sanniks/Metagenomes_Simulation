@@ -1,10 +1,95 @@
 # Metagenomes Simulation
 
-This project investigates how microbial correlation networks inferred from metagenomic sequencing data are affected by different data processing choices and analysis pipelines.
+How can we reconstruct a microbial community from sequencing data, and how
+much does the reconstruction depend on the way we process those data?
 
-Sequencing counts depend on the total number of reads in each sample and do not directly measure the absolute abundances of microorganisms. Relative abundances correct for differences in sequencing depth, but they are compositional data: their sum is constrained to one. This can introduce correlations that do not reflect the original absolute abundances.
+This project provides a reproducible Python framework for simulating
+microbial abundance and sequencing data, estimating correlations, constructing
+networks, and identifying communities. It compares different analysis choices
+using synthetic data with known structure and real 16S rRNA sequencing data.
 
-The project uses simulated data with known correlations and community memberships to evaluate the effects of normalization, correlation estimation, network construction and community detection. The same analysis techniques are also applied to real 16S rRNA sequencing data to compare the networks obtained by different methods.
+## Motivation
+
+### From microbial samples to correlation networks
+
+16S rRNA sequencing is a technique used to study microbial communities without
+sequencing the entire genome of each bacterium. A sequencing experiment
+produces a table of read counts, with biological samples as rows and
+operational taxonomic units (OTUs, groups of related microbial sequences) as
+columns.
+
+One goal of the analysis is to identify taxa whose abundances tend to vary
+together across samples. These associations can be estimated with correlation
+coefficients and represented as a network: each node corresponds to an OTU,
+and an edge connects two OTUs when their estimated correlation satisfies a
+chosen threshold. Groups of connected nodes may form communities.
+
+However, a correlation network describes statistical associations. Its edges
+do not by themselves establish biological interactions or causal relationships.
+
+### Why are sequencing data difficult to analyze?
+
+Samples generally contain different total numbers of sequencing reads. More
+reads assigned to an OTU in one sample do not necessarily imply that the
+corresponding microorganisms were more abundant.
+
+Dividing each count by the total number of reads in its sample gives relative
+abundances, but introduces a further constraint: the proportions must sum to
+one. Such observations are known as **compositional data**.
+
+Consider a simple example. Two taxa initially have 100 reads each, so both
+represent 50% of the sample. In a second sample, the first taxon has 200 reads
+and the second still has 100. Their relative abundances now become
+approximately 67% and 33%.
+
+![Raw counts and relative abundances for two taxa in two samples; taxon B has 100 reads in both but its proportion changes from 50% to 33%.](docs/images/compositionality.png)
+
+*Illustrative example of the compositional constraint. The read count of
+taxon B stays unchanged while its proportion changes.*
+
+This dependence between components can contribute to correlations that do
+not reflect the associations between the original absolute abundances. The
+choice of normalization and correlation estimator is therefore part of the
+scientific problem, rather than a purely technical preprocessing step.
+
+## What does the code do?
+
+For real sequencing data, the original abundances and community assignments
+are generally unknown. To evaluate reconstruction methods against a known
+reference, this project generates synthetic data in several steps:
+
+1. **Generate a ground truth.** Assign OTUs to communities and build a
+   correlation matrix using a latent-factor model. Taxa may share hidden
+   factors within or across communities, representing a configurable pattern
+   of statistical dependence.
+2. **Simulate abundances and sequencing.** Generate absolute abundances
+   across samples, then simulate read counts with sampling noise and variable
+   sequencing depth.
+3. **Normalize and estimate correlations.** Compare raw counts, relative
+   abundances and centered log-ratio (CLR) transformations. Estimate
+   correlations with Pearson, Spearman, Kendall and SparCC.
+4. **Build networks and detect communities.** Vary correlation thresholds,
+   edge weights and community detection algorithms.
+5. **Evaluate reconstruction.** Compare estimated correlations, edges and
+   community assignments against the known ground truth.
+
+![Three synthetic correlation matrices for communities of 25, 50 and 75 OTUs with between-factor densities of 0, 0.02 and 0.2.](docs/images/latent_correlations.png)
+
+*Example ground-truth matrices generated with the package. Rows and columns
+represent OTUs, the black lines delimit the three planted communities, and
+colors represent correlations between log-abundances. Each panel varies the
+probability of linking an OTU to a factor outside its community, while
+keeping the other generator parameters fixed.*
+
+The framework allows one parameter at a time to be varied, including sample
+size, sequencing depth, abundance variability, community size and the
+structure of the latent-factor model. It also applies the same general
+analysis techniques to real HMP2 sequencing data, where comparisons measure
+agreement between estimators rather than accuracy against a known ground
+truth.
+
+These examples illustrate the input model and the compositional nature of
+the data; they are not comparisons of estimator performance.
 
 ## Installation
 
@@ -21,7 +106,7 @@ Install the package:
 python -m pip install -e .
 ```
 
-Python 3.12 or later is required.
+Python 3.12 is required.
 
 ## Python Usage
 
@@ -33,9 +118,10 @@ Run a small simulation using the Python package:
 from metagenomes_simulation.pipeline import simulate_metagenomes_pipeline
 
 results = simulate_metagenomes_pipeline(
-    community_blocks=[20, 20, 20],
+    community_blocks=[10, 20, 30],
     n_sample=100,
     sequencing_depth=10000,
+    sequencing_depth_log_variance=0.25,
     community_algorithms=("louvain",),
     random_seed=1234,
 )
@@ -132,14 +218,19 @@ The default configuration (`config.yaml`) is intended
 for quick demonstration runs. To reproduce the complete
 simulation experiments, use:
 
-​```bash
+```bash
 metagenomes_simulation --config config_full.yaml --plot
-​```
-Example configuration:
+```
+
+Example configuration (the lightweight `config.yaml`):
 
 ```yaml
+# Experiment information
+
 baseline_parameters:
-  community_blocks: [20, 20, 20]
+
+  # Ground truth parameters
+  community_blocks: [10, 20, 30]
   n_factors: 5
   within_factor_density: 0.5
   between_factor_density: 0.02
@@ -148,19 +239,25 @@ baseline_parameters:
   negative_fraction: 0.2
   ensure_internal_factor: true
 
+  # Absolute abundance parameters
   n_sample: 100
   mean_abundance: 1
   var_abundance: 0.1
   taxa_var_abundance: 0.5
 
+  # Sequencing parameters
   sequencing_depth: 10000
+  sequencing_depth_log_variance: 0.25
 
+  # Network parameters
   threshold_mode: positive
   binary_network: true
 
+  # Community detection parameters
   community_algorithms:
     - louvain
 
+  # SparCC parameters
   sparcc_threshold: 0.1
   sparcc_x_iter: 20
   sparcc_n_iter: 20
@@ -171,12 +268,13 @@ sweep_parameters:
   within_factor_density: [0.1, 0.5, 0.9]
   n_sample: [50, 100, 200]
   sequencing_depth: [1000, 5000, 10000]
+  sequencing_depth_log_variance: [0.0, 0.25, 1.0]
 
 n_iterations: 3
 starting_seed: 1234
 ```
 
-Each parameter is swept independently while keeping the remaining parameters fixed at their baseline values.
+Each parameter is swept independently while keeping the remaining parameters fixed at their baseline values. The full configuration uses three communities of 25, 50 and 75 OTUs and 30 repetitions per parameter value. The default configuration uses smaller communities and three repetitions.
 
 Each parameter value is evaluated over multiple simulation iterations. The same set of generated random seeds is used across the values of each parameter sweep.
 
@@ -186,7 +284,7 @@ The dimensionality of the simulated microbial communities can be investigated by
 
 Results are saved in separate experiment directories for each parameter sweep, together with the experiment metadata and generated figures.
 
-Simulations are saved as they finish. To resume an interrupted experiment, run the same command with the same configuration and output directory. Use `--force` to start a new experiment without reusing previous results.
+Simulations are saved as they finish. To resume an interrupted experiment, run the same command with the same configuration and output directory. Use `--force` to start a new experiment without reusing previous results. Checkpoints with different experiment parameters are stored separately, even under the same sweep directory. Checkpoint matching uses parameters rather than the implementation version, so use a new checkpoint after changing the simulation code. Only load trusted local pickle files.
 
 The output directory is organized as follows:
 
@@ -200,6 +298,7 @@ results/
 │       │   ├── simulation_1.pkl
 │       │   └── ...
 │       └── figures/
+│           ├── ground_truth/
 │           ├── correlation/
 │           ├── network/
 │           └── community/
@@ -218,7 +317,6 @@ The available visualizations are organized into four categories:
 - Root mean square (RMS) of ground-truth correlations.
 - Ground-truth network density.
 - Fraction of negative ground-truth correlations.
-- Effective number of OTUs in ground-truth and observed abundance compositions.
 
 #### Correlation reconstruction
 
@@ -243,14 +341,6 @@ The available visualizations are organized into four categories:
 Where applicable, curves display the mean and standard deviation across simulation iterations. Optimal thresholds are selected by maximizing the mean F1 score across replicates.
 
 Figures are saved in PNG format, with a configurable resolution.
-
-## Project Goals
-
-- Generate correlation matrices with known community structure and simulate absolute microbial abundances.
-- Simulate sequencing counts with a Poisson-distributed sequencing depth.
-- Investigate the effects of community structure, sample size, sequencing depth and abundance variability on correlation and network reconstruction.
-- Compare normalization methods, correlation estimators, threshold modes, edge weights and community detection algorithms.
-- Apply the analysis pipeline to real sequencing data and compare the agreement between methods when the ground truth is unknown.
 
 ## Metrics and Variables
 
@@ -304,18 +394,26 @@ The absolute abundances are obtained as $X_{si}=\exp(W_{si})$. The ground-truth 
 
 #### Sequencing Simulation
 
-For each sample, the sequencing depth $D_s$ is drawn from a Poisson distribution with mean $\lambda$. Reads are assigned to OTUs according to their relative abundances:
+For each sample, the sequencing depth $D_s$ is drawn from a Poisson
+distribution. When the log-depth variance $v$ is nonzero, its rate varies
+between samples according to a log-normal distribution with the specified
+mean depth $\lambda$:
 
 $$
-D_s \sim \operatorname{Poisson}(\lambda),
-\qquad p_{si} = \frac{X_{si}}{\sum_j X_{sj}}.
+\ln \lambda_s \sim \mathcal{N}(\ln \lambda - v/2, v),
+\qquad D_s \sim \operatorname{Poisson}(\lambda_s).
 $$
 
+For $v=0$, all samples share the rate $\lambda$. Reads are assigned to OTUs
+according to their relative abundances:
+
 $$
-\mathbf{Y}_s \sim \operatorname{Multinomial}(D_s, \mathbf{p}_s).
+p_{si} = \frac{X_{si}}{\sum_j X_{sj}},
+\qquad \mathbf{Y}_s \sim \operatorname{Multinomial}(D_s, \mathbf{p}_s).
 $$
 
-This step introduces compositionality and sampling noise into the simulated counts.
+This step introduces compositionality, sampling noise, and possible sampling
+zeros into the simulated counts.
 
 #### Abundance and Sequencing Parameters
 
@@ -326,6 +424,7 @@ This step introduces compositionality and sampling noise into the simulated coun
 | `var_abundance` | Log-abundance variance within each OTU across samples ($\sigma^2$). |
 | `taxa_var_abundance` | Variance of characteristic log-abundances between OTUs ($\sigma_{\mathrm{taxa}}^2$). |
 | `sequencing_depth` | Expected total number of sequencing reads per sample. |
+| `sequencing_depth_log_variance` | Variance of the log Poisson rate across samples ($v$). |
 
 ### Data Analysis
 
@@ -459,7 +558,19 @@ The analysis compares CLR–Pearson and SparCC networks for different numbers of
 
 Unlike the simulations, this analysis measures agreement between methods rather than reconstruction accuracy.
 
-The notebooks provide examples of the simulation pipeline, real-data analysis and visualization of the original sequencing data. To run the real-data examples, set the paths to your local count, metadata and taxonomy tables.
+## Notebooks
+
+| Notebook | Purpose |
+| --- | --- |
+| `Visualize_raw_data.ipynb` | Explore the original HMP2 sequencing dataset. |
+| `Simulation_example.ipynb` | Demonstrate a synthetic analysis pipeline. |
+| `Real_data_analysis.ipynb` | Analyze HMP2 data and study taxonomic co-assignment. |
+| `Estimator_agreement.ipynb` | Compare estimators on real and synthetic data, and save agreement results. |
+| `Report_figures.ipynb` | Load saved checkpoints and regenerate report figures. |
+
+Set the paths to local data and checkpoints as indicated in the notebooks.
+Run the synthetic parameter sweeps through the CLI; the final report
+notebook uses the saved results rather than rerunning the experiments.
 
 ## Technologies
 
@@ -488,6 +599,7 @@ docs/           Sphinx documentation
 results/        Generated simulation results and figures
 .github/        Continuous integration workflows
 config.yaml     Default experiment configuration
+config_full.yaml Complete experiment configuration
 pyproject.toml  Package and development configuration
 ```
 
@@ -505,8 +617,10 @@ src/metagenomes_simulation/
 ├── raw_processing.py Real-data preprocessing
 ├── pipeline.py       Synthetic and real-data analysis pipelines
 ├── experiment.py     Parallel experiment execution
+├── analysis.py       Statistical analysis of simulation results
 ├── storage.py        Storage and checkpoint management
-└── plot.py           Visualization
+├── plot.py           General visualization functions
+└── report_plots.py   Report figure generation
 ```
 
 ## Testing
