@@ -372,6 +372,37 @@ def compute_network_metrics(
 # ---------------------------------------------------------------------------
 # Comparison metrics
 # --------------------------------------------------------------------------
+def rank_correlation_edges(values, threshold_mode="absolute"):
+    """Rank correlation edges by decreasing strength.
+
+    Args:
+        values (np.ndarray): Correlation coefficients.
+        threshold_mode (str): Criterion used to rank correlations.
+
+    Returns:
+        np.ndarray: Sorted indices of eligible correlations.
+    """
+    if threshold_mode == "absolute":
+        scores = np.abs(values)
+
+    elif threshold_mode == "positive":
+        scores = values
+
+    elif threshold_mode == "negative":
+        scores = -values
+
+    else:
+        raise ValueError("Unknown threshold mode.")
+
+    # Select finite and positive scores
+    indices = np.where(np.isfinite(scores) & (scores > 0))[0]
+
+    # Sort eligible scores in decreasing order
+    order = np.argsort(scores[indices])[::-1]
+
+    sorted_indices = indices[order]
+
+    return sorted_indices
 
 
 def compare_network_edges(network, ground_truth_network):
@@ -507,17 +538,10 @@ def compare_jaccard_at_equal_densities(
 
     for name, values in correlation_vectors.items():
 
-        if threshold_mode == "absolute":
-            scores = np.abs(values)
-        elif threshold_mode == "positive":
-            scores = values
-        elif threshold_mode == "negative":
-            scores = -values
-        else:
-            raise ValueError("Unknown threshold mode.")
-
-        indices = np.where(np.isfinite(scores) & (scores > 0))[0]
-        sorted_indices[name] = indices[np.argsort(scores[indices])[::-1]]
+        sorted_indices[name] = rank_correlation_edges(
+            values,
+            threshold_mode=threshold_mode,
+        )
 
     # Count total OTU pairs
     n_possible_edges = n_otus * (n_otus - 1) // 2
@@ -560,3 +584,46 @@ def compare_jaccard_at_equal_densities(
         density_jaccard, columns=["method", "density", "jaccard", "baseline"]
     )
     return density_jaccard
+
+
+def network_at_density(corr_matrix, density):
+    """Build a binary network at a fixed density.
+
+    Args:
+        corr_matrix (pd.DataFrame): Correlation matrix.
+        density (float): Target network density.
+
+    Returns:
+        igraph.Graph: Reconstructed network, or None if the requested
+            density cannot be achieved.
+    """
+    n = len(corr_matrix)
+
+    rows, cols = np.triu_indices(n, k=1)
+    values = corr_matrix.to_numpy()[rows, cols]
+
+    indices = rank_correlation_edges(values)
+
+    n_edges = int(density * len(values))
+
+    if n_edges == 0 or len(indices) < n_edges:
+        return None
+
+    selected = indices[:n_edges]
+
+    adjacency = np.zeros((n, n))
+    adjacency[rows[selected], cols[selected]] = 1
+    adjacency[cols[selected], rows[selected]] = 1
+
+    adjacency = pd.DataFrame(
+        adjacency,
+        index=corr_matrix.index,
+        columns=corr_matrix.columns,
+    )
+
+    return create_network_from_correlation_matrix(
+        adjacency,
+        threshold=0.5,
+        binary_network=True,
+        remove_isolated=False,
+    )
