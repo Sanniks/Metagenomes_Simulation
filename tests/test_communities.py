@@ -148,6 +148,34 @@ def test_find_communities_graph_without_edges():
     assert find_communities(ig.Graph(n=3)) is None
 
 
+@pytest.mark.parametrize(
+    "algorithm", ["louvain", "leiden", "infomap", "walktrap"]
+)
+def test_find_communities_reproducibility(algorithm):
+    """Test community detection reproducibility.
+
+    GIVEN: a graph and a fixed random seed
+    WHEN: I detect communities twice
+    THEN: equivalent community partitions are returned
+    """
+    graph = ig.Graph.Famous("Zachary")
+
+    partition_1 = find_communities(
+        graph, algorithm=algorithm, random_seed=1234
+    )
+
+    partition_2 = find_communities(
+        graph, algorithm=algorithm, random_seed=1234
+    )
+
+    metrics = compare_communities(
+        partition_1.membership,
+        partition_2.membership,
+    )
+
+    assert metrics["ari"] == pytest.approx(1.0)
+
+
 # -----------------------------------------
 # TEST compare_community
 # -----------------------------------------
