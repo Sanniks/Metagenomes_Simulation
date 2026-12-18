@@ -8,6 +8,7 @@ from metagenomes_simulation.experiment import (
     build_experiment_grid,
     compute_ground_truth_diagnostics,
     concatenate_results,
+    load_sweep,
     run_parameter_sweep,
     run_simulation,
 )
@@ -33,6 +34,7 @@ parameters = {
     "taxa_var_abundance": 0.5,
     # Sequencing parameters
     "sequencing_depth": 1000,
+    "sequencing_depth_log_variance": 0.3,
     # Analysis parameters
     "thresholds": np.array([0.1, 0.3, 0.5]),
     "threshold_mode": "positive",
@@ -236,96 +238,6 @@ def test_run_simulation_summary_metrics(simulation_result):
 
 
 # -----------------------------------------
-# TEST run_parameter_sweep
-# -----------------------------------------
-
-
-def test_run_parameter_sweep_without_concatenate():
-    """This tests the parallel execution of a parameter sweep.
-
-    GIVEN: two parameter values and two repetitions
-    WHEN: I execute a parallel parameter sweep
-    THEN: all four simulation results are returned
-    """
-    values = [20, 30]
-
-    results = run_parameter_sweep(
-        baseline_parameters=parameters,
-        parameter_name="n_sample",
-        parameter_values=values,
-        n_iterations=2,
-        starting_seed=1234,
-        num_processes=2,
-        concatenate=False,
-    )
-
-    assert len(results) == 4
-
-    for value in values:
-        sum = 0
-        for result in results:
-            if result["parameters"]["n_sample"] == value:
-                sum = sum + 1
-        assert sum == 2
-
-    expected = build_experiment_grid(
-        parameters,
-        "n_sample",
-        [20, 30],
-        n_iterations=2,
-        starting_seed=1234,
-    )
-
-    expected_pairs = []
-    observed_pairs = []
-
-    for config in expected:
-        expected_pairs.append((config["n_sample"], config["random_seed"]))
-
-    for result in results:
-        observed_pairs.append(
-            (
-                result["parameters"]["n_sample"],
-                result["parameters"]["random_seed"],
-            )
-        )
-
-    assert sorted(observed_pairs) == sorted(expected_pairs)
-
-
-def test_run_parameter_sweep_with_concatenate():
-    """This tests the parallel execution of a parameter sweep.
-
-    GIVEN: two parameter values and two repetitions
-    WHEN: I execute a parallel parameter sweep
-    THEN: all four simulation results are returned
-    """
-    values = [20, 30]
-
-    results = run_parameter_sweep(
-        baseline_parameters=parameters,
-        parameter_name="n_sample",
-        parameter_values=values,
-        n_iterations=2,
-        starting_seed=1234,
-        num_processes=2,
-    )
-
-    simulation_metrics = results["simulation_metrics"]
-
-    assert len(simulation_metrics) == 4
-
-    for value in values:
-        count = 0
-
-        for n_sample in simulation_metrics["n_sample"]:
-            if n_sample == value:
-                count += 1
-
-        assert count == 2
-
-
-# -----------------------------------------
 # TEST concatenate_results
 # -----------------------------------------
 
@@ -413,6 +325,113 @@ def test_concatenate_results_work_correctly():
     )
 
 
+# ---------------------------------------------------------------------------
+# TEST load_sweep
+# ---------------------------------------------------------------------------
+
+
+def test_load_sweep(tmp_path):
+    """Test loading simulation results from a checkpoint.
+
+    GIVEN: a checkpoint containing simulation results
+    WHEN: I load the parameter sweep
+    THEN: the concatenated results are returned
+    """
+    storage = Storage(
+        topic="test_sweep",
+        parameters={"n_sample": 100},
+        root=tmp_path,
+    )
+
+    for i in range(2):
+        result = {
+            "parameters": {"random_seed": i},
+            "error_values": pd.DataFrame({"nrmse": [0.2]}),
+            "network_metrics": pd.DataFrame({"f1": [0.6]}),
+            "community_metrics": pd.DataFrame({"ari": [0.8]}),
+            "simulation_metrics": {"n_otu": 100},
+        }
+        storage.save(f"simulation_{i}", result)
+
+    results = load_sweep(storage.path)
+
+    assert len(results["error_values"]) == 2
+    assert len(results["network_metrics"]) == 2
+    assert len(results["community_metrics"]) == 2
+    assert len(results["simulation_metrics"]) == 2
+
+
+# -----------------------------------------
+# TEST run_parameter_sweep
+# -----------------------------------------
+
+
+def test_run_parameter_sweep_without_concatenate():
+    """This tests the parallel execution of a parameter sweep.
+
+    GIVEN: two sample sizes and two repetitions
+    WHEN: I execute a parallel parameter sweep without concatenation
+    THEN: all simulation results are returned in the expected order
+    """
+    values = [20, 30]
+
+    results = run_parameter_sweep(
+        baseline_parameters=parameters,
+        parameter_name="n_sample",
+        parameter_values=values,
+        n_iterations=2,
+        starting_seed=1234,
+        num_processes=2,
+        concatenate=False,
+    )
+
+    expected = build_experiment_grid(
+        parameters,
+        "n_sample",
+        values,
+        n_iterations=2,
+        starting_seed=1234,
+    )
+
+    assert isinstance(results, list)
+    assert len(results) == 4
+
+    for result, config in zip(results, expected, strict=True):
+        assert Storage._parameters_equal(result["parameters"], config)
+
+
+def test_run_parameter_sweep_with_concatenate():
+    """This tests the parallel execution of a parameter sweep.
+
+    GIVEN: two parameter values and two repetitions
+    WHEN: I execute a parallel parameter sweep
+    THEN: all four simulation results are returned
+    """
+    values = [20, 30]
+
+    results = run_parameter_sweep(
+        baseline_parameters=parameters,
+        parameter_name="n_sample",
+        parameter_values=values,
+        n_iterations=2,
+        starting_seed=1234,
+        num_processes=2,
+    )
+
+    simulation_metrics = results["simulation_metrics"]
+
+    assert len(simulation_metrics) == 4
+
+    for value in values:
+        count = 0
+
+        for n_sample in simulation_metrics["n_sample"]:
+            if n_sample == value:
+                count += 1
+
+        assert count == 2
+
+
 def test_run_parameter_sweep_with_storage(tmp_path, experiment_parameters):
     """Test the storage of individual simulation results.
 
@@ -439,9 +458,9 @@ def test_run_parameter_sweep_with_storage(tmp_path, experiment_parameters):
     for index, result in enumerate(results):
         key = f"simulation_{index}"
 
-        assert storage.has(key)
+        assert storage.exists(key)
 
-        saved = storage.get(key)
+        saved = storage.load_key(key)
 
         assert Storage._parameters_equal(
             saved["parameters"], result["parameters"]
