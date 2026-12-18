@@ -892,9 +892,9 @@ def test_simulate_sequencing_work_correctly():
     """This tests that sequencing sampling works correctly.
 
     GIVEN: absolute abundances for two samples and three OTUs
-    WHEN: I simulate sequencing with one thousand counts per sample
+    WHEN: I simulate sequencing with a mean depth of 1000
     THEN: the function returns an integer dataframe with the expected
-    shape and columns
+        shape, index and columns
     """
     absolute_abundance_matrix = pd.DataFrame(
         [[0.5, 0.3, 0.2], [0.1, 0.2, 0.7]],
@@ -969,7 +969,7 @@ def test_simulate_sequencing_accepts_integer_scientific_notation():
 
     GIVEN: a sequencing depth equal to 1e3
     WHEN: I simulate sequencing
-    THEN: every sample contains one thousand counts
+    THEN: the function returns a dataframe with the expected shape
     """
     correlation_matrix = create_block_correlation([1], 0.4, 0.1)
 
@@ -985,28 +985,54 @@ def test_simulate_sequencing_accepts_integer_scientific_notation():
     assert sequencing_df.shape == absolute_abundance_matrix.shape
 
 
-def test_simulate_sequencing_reproducible():
-    """This tests that sequencing sampling is reproducible.
+def test_simulate_sequencing_lognormal_reproducible():
+    """This tests that sequencing with variable depth is reproducible.
 
-    GIVEN: the same absolute abundances, sequencing depth and random seed
+    GIVEN: the same absolute abundances, mean sequencing depth,
+        log-variance and random seed
     WHEN: I simulate sequencing twice
     THEN: both dataframes are equal
     """
-    correlation_matrix = create_block_correlation([1], 0.4, 0.1)
+    abundance_matrix = pd.DataFrame(np.ones((100, 3)))
 
-    absolute_abundance_matrix = simulate_absolute_abundances_ground_truth(
-        correlation_matrix=correlation_matrix,
-        n_sample=2,
+    result_1 = simulate_sequencing(
+        abundance_matrix, sequencing_depth_log_variance=0.25, random_state=12
+    )
+
+    result_2 = simulate_sequencing(
+        abundance_matrix, sequencing_depth_log_variance=0.25, random_state=12
+    )
+
+    pdt.assert_frame_equal(result_1, result_2)
+
+
+def test_simulate_sequencing_poisson_lognormal_depth():
+    """This tests the statistical moments of the Poisson-lognormal depth.
+
+    GIVEN: 10000 samples with identical absolute abundances
+    WHEN: I simulate sequencing with a mean depth of 1000 and
+        a log-variance of 0.25
+    THEN: the mean and variance of the sequencing depth are close
+        to their theoretical values
+    """
+    abundance_matrix = pd.DataFrame(
+        np.ones((10000, 3)),
+        columns=["OTU1", "OTU2", "OTU3"],
+    )
+
+    sequencing_df = simulate_sequencing(
+        abundance_matrix,
+        sequencing_depth=1000,
+        sequencing_depth_log_variance=0.25,
         random_state=12,
     )
-    sequencing_df_1 = simulate_sequencing(
-        absolute_abundance_matrix, 1000, random_state=12
-    )
-    sequencing_df_2 = simulate_sequencing(
-        absolute_abundance_matrix, 1000, random_state=12
-    )
 
-    pd.testing.assert_frame_equal(sequencing_df_1, sequencing_df_2)
+    depths = sequencing_df.sum(axis=1)
+
+    expected_variance = 1000 + 1000**2 * (np.exp(0.25) - 1)
+
+    assert np.isclose(depths.mean(), 1000, rtol=0.02)
+    assert np.isclose(depths.var(), expected_variance, rtol=0.10)
 
 
 def test_simulate_sequencing_error_non_matrix_input():
@@ -1035,7 +1061,7 @@ def test_simulate_sequencing_error_empty_abundance():
 def test_simulate_sequencing_error_non_positive_sequencing_depth():
     """This tests that a non-positive sequencing depth raises an error.
 
-    GIVEN: a non-positive number of sequencing depth per sample
+    GIVEN: a sequencing depth equal to zero
     WHEN: I simulate sequencing
     THEN: the function raises an error
     """
@@ -1048,24 +1074,6 @@ def test_simulate_sequencing_error_non_positive_sequencing_depth():
     )
     with pytest.raises(ValueError):
         simulate_sequencing(absolute_abundance_matrix, sequencing_depth=0)
-
-
-def test_simulate_sequencing_error_non_integer_sequencing_depth():
-    """This tests that a non integer sequencing_depth reaise an error.
-
-    GIVEN: a sequencing depth equal to 1.3
-    WHEN: I simulate sequencing
-    THEN: the function raises an error
-    """
-    correlation_matrix = create_block_correlation([1], 0.4, 0.1)
-
-    absolute_abundance_matrix = simulate_absolute_abundances_ground_truth(
-        correlation_matrix=correlation_matrix,
-        n_sample=2,
-        random_state=12,
-    )
-    with pytest.raises(ValueError):
-        simulate_sequencing(absolute_abundance_matrix, 1.3, random_state=12)
 
 
 def test_simulate_sequencing_error_invalid_random_state():
@@ -1086,28 +1094,15 @@ def test_simulate_sequencing_error_invalid_random_state():
         simulate_sequencing(absolute_abundance_matrix, 1000, random_state=12.5)
 
 
-@pytest.mark.parametrize("value", [np.inf, -np.inf, np.nan])
-def test_simulate_sequencing_error_non_finite_abundance(value):
-    """This tests that non-finite abundances raise an error.
+@pytest.mark.parametrize("value", [np.inf, -np.inf, np.nan, -1])
+def test_simulate_sequencing_error_invalid_abundance(value):
+    """This tests that non-finite or negative abundances raise an error.
 
-    GIVEN: an abundance matrix containing a non-finite value
+    GIVEN: an abundance matrix containing a non-finite or negative value
     WHEN: I simulate sequencing
     THEN: the function raises an error
     """
     absolute_abundance_matrix = pd.DataFrame({"OTU_1": [value]})
-
-    with pytest.raises(ValueError):
-        simulate_sequencing(absolute_abundance_matrix)
-
-
-def test_simulate_sequencing_error_negative_abundance():
-    """This tests that negative abundances raise an error.
-
-    GIVEN: an abundance matrix containing a negative value
-    WHEN: I simulate sequencing
-    THEN: the function raises an error
-    """
-    absolute_abundance_matrix = pd.DataFrame({"OTU_1": [-1]})
 
     with pytest.raises(ValueError):
         simulate_sequencing(absolute_abundance_matrix)
@@ -1127,6 +1122,24 @@ def test_simulate_sequencing_error_zero_total_abundance():
 
     with pytest.raises(ValueError):
         simulate_sequencing(absolute_abundance_matrix)
+
+
+@pytest.mark.parametrize(
+    "value", [-1, np.inf, -np.inf, np.nan, "invalid", None]
+)
+def test_simulate_sequencing_error_invalid_log_variance(value):
+    """This tests that invalid sequencing depth log-variance raises an error.
+
+    GIVEN: a negative, non-finite or non-numeric log-variance
+    WHEN: I simulate sequencing
+    THEN: the function raises an error
+    """
+    abundance_matrix = pd.DataFrame(np.ones((2, 3)))
+
+    with pytest.raises(ValueError):
+        simulate_sequencing(
+            abundance_matrix, sequencing_depth_log_variance=value
+        )
 
 
 # -----------------------------------------
