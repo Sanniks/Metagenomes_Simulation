@@ -23,7 +23,7 @@ baseline_parameters:
   sequencing_depth_log_variance: 0.25
 
   # Network parameters
-  threshold_mode: positive
+  threshold_mode: absolute
   binary_network: true
 
   # Community detection parameters
