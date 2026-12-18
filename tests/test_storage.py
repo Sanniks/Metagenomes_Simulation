@@ -13,6 +13,10 @@ parameters = {
     "random_seed": 1234,
 }
 
+# -----------------------------------------
+# TEST __init__
+# -----------------------------------------
+
 
 def test_storage_creation(tmp_path):
     """This tests the creation of a storage directory.
@@ -64,6 +68,11 @@ def test_storage_metadata(tmp_path):
     )
 
 
+# -----------------------------------------
+# TEST _parameters_equal
+# -----------------------------------------
+
+
 @pytest.mark.parametrize(
     "a, b, expected",
     [
@@ -85,7 +94,12 @@ def test_storage_parameters_equal(a, b, expected):
     assert Storage._parameters_equal(a, b) == expected
 
 
-def test_storage_save_and_get(tmp_path):
+# -----------------------------------------
+# TEST save and load_key
+# -----------------------------------------
+
+
+def test_storage_save_and_load_key(tmp_path):
     """This tests the saving and loading of simulation results.
 
     GIVEN: a Storage object and a dataframe
@@ -108,12 +122,17 @@ def test_storage_save_and_get(tmp_path):
 
     storage.save("results", data)
 
-    result = storage.get("results")
+    result = storage.load_key("results")
 
     pd.testing.assert_frame_equal(result, data)
 
 
-def test_storage_has(tmp_path):
+# -----------------------------------------
+# TEST exists
+# -----------------------------------------
+
+
+def test_storage_exists(tmp_path):
     """This tests the existence of saved results.
 
     GIVEN: a Storage object
@@ -129,7 +148,12 @@ def test_storage_has(tmp_path):
 
     storage.save("result", 42)
 
-    assert storage.has("result")
+    assert storage.exists("result")
+
+
+# -----------------------------------------
+# TEST resume computation
+# -----------------------------------------
 
 
 def test_storage_resume(tmp_path):
@@ -155,8 +179,13 @@ def test_storage_resume(tmp_path):
     )
 
     assert storage_1.path == storage_2.path
-    assert storage_2.has("result")
-    assert storage_2.get("result") == 42
+    assert storage_2.exists("result")
+    assert storage_2.load_key("result") == 42
+
+
+# -----------------------------------------
+# TEST is_dir
+# -----------------------------------------
 
 
 def test_storage_different_parameters(tmp_path):
@@ -185,33 +214,9 @@ def test_storage_different_parameters(tmp_path):
     assert storage_2.path.is_dir()
 
 
-def test_storage_get_or_compute(tmp_path):
-    """This tests the reuse of previously computed results.
-
-    GIVEN: a Storage object and a computational function
-    WHEN: I request the same result twice
-    THEN: the computational function is executed only once
-    """
-    storage = Storage(
-        topic="dimensionality",
-        parameters=parameters,
-        description="Dimensionality analysis",
-        root=tmp_path,
-    )
-
-    calls = 0
-
-    def compute():
-        nonlocal calls
-        calls += 1
-        return 100
-
-    result_1 = storage.get_or_compute("result", compute)
-    result_2 = storage.get_or_compute("result", compute)
-
-    assert result_1 == 100
-    assert result_2 == 100
-    assert calls == 1
+# -----------------------------------------
+# TEST from_path
+# -----------------------------------------
 
 
 def test_storage_from_path(tmp_path):
@@ -233,11 +238,40 @@ def test_storage_from_path(tmp_path):
 
     assert loaded_storage.path == storage.path
     assert loaded_storage.topic == storage.topic
-    assert loaded_storage.get("result") == 12909
+    assert loaded_storage.load_key("result") == 12909
     assert Storage._parameters_equal(loaded_storage.metadata, storage.metadata)
 
 
-def test_storage_load(tmp_path):
+# -----------------------------------------
+# TEST keys
+# -----------------------------------------
+
+
+def test_storage_keys(tmp_path):
+    """Test the retrieval of stored result keys.
+
+    GIVEN: a checkpoint containing two results
+    WHEN: I retrieve the stored keys
+    THEN: both result identifiers are returned
+    """
+    storage = Storage(
+        topic="test",
+        parameters=parameters,
+        root=tmp_path,
+    )
+
+    storage.save("result_1", 10)
+    storage.save("result_2", 20)
+
+    assert storage.keys() == ["result_1", "result_2"]
+
+
+# -----------------------------------------
+# TEST load_all
+# -----------------------------------------
+
+
+def test_storage_load_all(tmp_path):
     """This tests the loading of all experiment data.
 
     GIVEN: an experiment containing multiple saved results
@@ -253,11 +287,16 @@ def test_storage_load(tmp_path):
     storage.save("result_1", 10)
     storage.save("result_2", 20)
 
-    record = storage.load()
+    record = storage.load_all()
 
     assert set(record) == {"metadata", "data"}
     assert record["data"] == {"result_1": 10, "result_2": 20}
     assert Storage._parameters_equal(record["metadata"], storage.metadata)
+
+
+# -----------------------------------------
+# TEST info
+# -----------------------------------------
 
 
 def test_storage_info(tmp_path, capsys):
@@ -283,6 +322,11 @@ def test_storage_info(tmp_path, capsys):
     assert "test" in output
 
 
+# -----------------------------------------
+# TEST force_new parameter
+# -----------------------------------------
+
+
 def test_storage_force_new(tmp_path):
     """Test the forced creation of a new checkpoint.
 
@@ -306,8 +350,13 @@ def test_storage_force_new(tmp_path):
     assert storage_1.path != storage_2.path
     assert storage_1.path.is_dir()
     assert storage_2.path.is_dir()
-    assert storage_1.get("result") == 20
-    assert not storage_2.has("result")
+    assert storage_1.load_key("result") == 20
+    assert not storage_2.exists("result")
+
+
+# -----------------------------------------
+# TEST keys
+# -----------------------------------------
 
 
 def test_storage_resume_latest(tmp_path):
