@@ -56,13 +56,15 @@ def simulate_metagenomes_pipeline(
     binary_network=True,
     community_algorithms=("louvain", "leiden", "infomap", "walktrap"),
     random_seed=None,
+    sequencing_depth_log_variance=0.0,
 ):
     """Run the complete simulated metagenomics analysis pipeline.
 
     This function generate generates a ground-truth correlation matrix using
     a latent factor model, then produces abundances with a fixed number of
-    samples. Then it simulates the sequencing of the abundances with a
-    Poisson-distributed sequencing depth.
+    samples. Then it simulates the sequencing of the abundances using a
+    Poisson-distributed sequencing depth with optional log-normal
+    variability in its rate across samples.
 
     The function analyzes the sequencing counts using three representations:
     raw counts, relative abundances, and centered log-ratio (CLR)
@@ -104,8 +106,8 @@ def simulate_metagenomes_pipeline(
         taxa_var_abundance (float): Variance on the log scale used to
             generate differences in median abundance between taxa. Defaults
             to 0.5.
-        sequencing_depth (int): Mean of the Poisson distribution used to
-            generate the sequencing depth of each sample.
+        sequencing_depth (float): Expected sequencing depth per sample.
+            Defaults to 1000.
         thresholds (array-like): Correlation thresholds used to construct
             the inferred networks.
         threshold_mode (str): Criterion used to retain network edges.
@@ -123,6 +125,8 @@ def simulate_metagenomes_pipeline(
             algorithms to evaluate. Defaults to Louvain, Leiden, Infomap,
             and Walktrap.
         random_seed (int or None): Random seed for reproducibility.
+        sequencing_depth_log_variance (float): Variance of the
+            log-transformed Poisson rate across samples. Defaults to 0.0.
 
     Returns:
         dict: Results of the simulation, including the ground-truth
@@ -134,10 +138,19 @@ def simulate_metagenomes_pipeline(
     # Create seeds for each random function
     seed_sequence = np.random.SeedSequence(random_seed)
     seeds = []
-    for rng in seed_sequence.spawn(4):
+    for rng in seed_sequence.spawn(5):
         seeds.append(int(rng.generate_state(1)[0]))
 
-    seed_ground_truth, seed_abundances, seed_sequencing, seed_sparcc = seeds
+    (
+        seed_ground_truth,
+        seed_abundances,
+        seed_sequencing,
+        seed_sparcc,
+        seed_communities,
+    ) = seeds
+    seed_communities = (
+        seed_communities % 2**31
+    )  # Compatible with leiden library
 
     correlation_ground_truth, true_membership = (
         create_latent_factor_correlation(
@@ -166,6 +179,7 @@ def simulate_metagenomes_pipeline(
         absolute_abundances_ground_truth,
         sequencing_depth=sequencing_depth,
         random_state=seed_sequencing,
+        sequencing_depth_log_variance=sequencing_depth_log_variance,
     )
 
     # Measure effective number of OTUs with Shannon's entropy
@@ -244,8 +258,6 @@ def simulate_metagenomes_pipeline(
 
     error_values = pd.DataFrame(error_values)
 
-    error_values = pd.DataFrame(error_values)
-
     # Create ground truth network
     ground_truth_network = create_network_from_correlation_matrix(
         correlation_ground_truth,
@@ -277,30 +289,19 @@ def simulate_metagenomes_pipeline(
                     )
                     continue
 
+                corr_matrix = corr_matrix.reindex(
+                    index=correlation_ground_truth.index,
+                    columns=correlation_ground_truth.columns,
+                    fill_value=0,
+                )
+
                 network = create_network_from_correlation_matrix(
                     corr_matrix,
                     threshold,
                     binary_network=binary_network,
                     threshold_mode=threshold_mode,
+                    remove_isolated=False,
                 )
-
-                # Add missing OTUs
-                missing_otus = []
-
-                for otu in correlation_ground_truth.columns:
-                    if otu not in network.vs["name"]:
-                        missing_otus.append(otu)
-
-                network.add_vertices(missing_otus)
-
-                # Reorder vertices to match the ground truth
-                new_order = []
-
-                for otu in correlation_ground_truth.columns:
-                    index = network.vs.find(name=otu).index
-                    new_order.append(index)
-
-                network = network.permute_vertices(new_order)
 
                 # Cache empty network
                 if network.ecount() == 0:
@@ -370,6 +371,7 @@ def simulate_metagenomes_pipeline(
                             network,
                             weight_enabled=not binary_network,
                             algorithm=algorithm,
+                            random_seed=seed_communities,
                         )
 
                         # Community comparison
@@ -486,6 +488,20 @@ def analyze_metagenomes_pipeline(
             RMSE, network metrics, Jaccard indices and community comparison
             metrics.
     """
+    seed_sequence = np.random.SeedSequence(random_seed)
+    seeds = []
+    for rng in seed_sequence.spawn(2):
+        seeds.append(int(rng.generate_state(1)[0]))
+
+    seed_sparcc, seed_communities = seeds
+    seed_communities = (
+        seed_communities % 2**31
+    )  # Compatible with leiden library
+
+    rng = np.random.default_rng(random_seed)
+    seed_communities = int(
+        rng.integers(0, 2**31)
+    )  # Compatible with leiden library
     # =========================================================================
     # Initialize parameters
     # =========================================================================
@@ -548,7 +564,7 @@ def analyze_metagenomes_pipeline(
 
     correlations["Raw counts"]["SparCC"] = create_sparcc_correlation_matrix(
         otu_subject,
-        random_seed=random_seed,
+        random_seed=seed_sparcc,
     )
 
     # Flatten correlation dictionary
@@ -649,6 +665,7 @@ def analyze_metagenomes_pipeline(
                 network,
                 algorithm=algorithm,
                 weight_enabled=not binary_network,
+                random_seed=seed_communities,
             )
 
             networks[name][threshold] = network
