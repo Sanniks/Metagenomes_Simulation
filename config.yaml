@@ -3,7 +3,7 @@
 baseline_parameters:
 
   # Ground truth parameters
-  community_blocks: [20, 20, 20]
+  community_blocks: [10, 20, 30]
   n_factors: 5
   within_factor_density: 0.5
   between_factor_density: 0.02
@@ -20,6 +20,7 @@ baseline_parameters:
 
   # Sequencing parameters
   sequencing_depth: 10000
+  sequencing_depth_log_variance: 0.25
 
   # Network parameters
   threshold_mode: positive
@@ -40,6 +41,7 @@ sweep_parameters:
   within_factor_density: [0.1, 0.5, 0.9]
   n_sample: [50, 100, 200]
   sequencing_depth: [1000, 5000, 10000]
+  sequencing_depth_log_variance: [0.0, 0.25, 1.0]
 
 n_iterations: 3
 starting_seed: 1234
