@@ -401,7 +401,7 @@ mean depth $\lambda$:
 
 $$
 \ln \lambda_s \sim \mathcal{N}(\ln \lambda - v/2, v),
-\qquad D_s \sim \operatorname{Poisson}(\lambda_s).
+\qquad D_s \sim \mathrm{Poisson}(\lambda_s).
 $$
 
 For $v=0$, all samples share the rate $\lambda$. Reads are assigned to OTUs
@@ -409,7 +409,7 @@ according to their relative abundances:
 
 $$
 p_{si} = \frac{X_{si}}{\sum_j X_{sj}},
-\qquad \mathbf{Y}_s \sim \operatorname{Multinomial}(D_s, \mathbf{p}_s).
+\qquad \mathbf{Y}_s \sim \mathrm{Multinomial}(D_s, \mathbf{p}_s).
 $$
 
 This step introduces compositionality, sampling noise, and possible sampling
@@ -437,7 +437,7 @@ Three representations of the sequencing counts are considered:
 - **Centered log-ratio (CLR):** the logarithm of each component divided by the geometric mean of the composition:
 
 $$
-\operatorname{clr}(x_i)=\ln\left(\frac{x_i}{g(\mathbf{x})}\right),
+\mathrm{clr}(x_i)=\ln\left(\frac{x_i}{g(\mathbf{x})}\right),
 \qquad g(\mathbf{x})=\left(\prod_{j=1}^{p}x_j\right)^{1/p}.
 $$
 
