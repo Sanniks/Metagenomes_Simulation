@@ -1,31 +1,21 @@
 """Visualize simulation results and correlation networks."""
 
-import igraph as ig
 import matplotlib.pyplot as plt
 import seaborn as sns
+from matplotlib.ticker import PercentFormatter
 from tqdm.auto import tqdm
 
+from metagenomes_simulation.analysis import (
+    find_optimal_f1,
+    merge_sweep_metrics,
+)
 
-def plot_network(graph):
-    """Plot a network using igraph and Matplotlib.
-
-    An automatic graph layout is used to position vertices.
-
-    Args:
-        graph (ig.Graph): Network to visualize.
-    """
-    layout = graph.layout("auto")
-    fig, ax = plt.subplots(figsize=(8, 8), dpi=100)
-    visual_style = {
-        "vertex_size": 6,
-        "vertex_color": "lightblue",
-        "edge_width": 1,
-        "layout": layout,
-    }
-    ig.plot(graph, target=ax, **visual_style)
+# ---------------------------------------------------------------------------
+# General plotting functions
+# ---------------------------------------------------------------------------
 
 
-def _method_label(normalization, method):
+def method_label(normalization, method):
     """Return the display label of a correlation method.
 
     Args:
@@ -40,6 +30,135 @@ def _method_label(normalization, method):
         return "SparCC"
 
     return f"{normalization} - {method}"
+
+
+def plot_metric_by_method(
+    data,
+    x,
+    metric,
+    ax=None,
+    colors=None,
+    method_order=None,
+    legend=True,
+):
+    """Plot a metric across values for each correlation estimator.
+
+    Display the mean and standard deviation across simulation repetitions.
+
+    Args:
+        data (pd.DataFrame): Reconstruction metrics.
+        x (str): Variable displayed on the x-axis.
+        metric (str): Metric displayed on the y-axis.
+        ax (matplotlib.axes.Axes, optional): Target axes.
+        colors (dict, optional): Colors associated with method labels.
+        method_order (list, optional): Order of correlation estimators.
+        legend (bool): Whether to display the legend.
+
+    Returns:
+        matplotlib.axes.Axes: Generated axes.
+    """
+    if ax is None:
+        _, ax = plt.subplots(figsize=(10, 5))
+
+    data = data.copy()
+
+    labels = []
+    for normalization, method in zip(
+        data["normalization"], data["method"], strict=True
+    ):
+        labels.append(method_label(normalization, method))
+
+    data["label"] = labels
+
+    sns.lineplot(
+        data=data,
+        x=x,
+        y=metric,
+        hue="label",
+        hue_order=method_order,
+        palette=colors,
+        errorbar="sd",
+        legend=legend,
+        ax=ax,
+    )
+
+    ax.set_xlabel(x)
+    ax.set_ylabel(metric.upper())
+    ax.grid(alpha=0.3)
+
+    return ax
+
+
+# ---------------------------------------------------------------------------
+# Abundance and correlation plots
+# ---------------------------------------------------------------------------
+
+
+def plot_abundance_matrix(
+    abundances, ax=None, title=None, ylabel=None, colors=None, legend=True
+):
+    """Plot an abundance matrix as a grouped bar chart.
+
+    Args:
+        abundances (pd.DataFrame): Abundance matrix.
+        ax (matplotlib.axes.Axes, optional): Target axes.
+        title (str, optional): Plot title.
+        ylabel (str, optional): Y-axis label.
+        colors (list, optional): Bar colors.
+        legend (bool): Whether to display the legend.
+
+    Returns:
+        matplotlib.axes.Axes: Generated axes.
+    """
+    if ax is None:
+        _, ax = plt.subplots(figsize=(8, 5))
+
+    abundances.plot.bar(ax=ax, color=colors, legend=legend, rot=0)
+
+    ax.set_xlabel("")
+    ax.axhline(0, color="0.35", linewidth=0.8)
+
+    if title is not None:
+        ax.set_title(title)
+
+    if ylabel is not None:
+        ax.set_ylabel(ylabel)
+
+    return ax
+
+
+def plot_correlation_matrix(matrix, ax=None, title=None, colorbar=True):
+    """Plot a correlation matrix as a heatmap.
+
+    Args:
+        matrix (array-like): Correlation matrix to visualize.
+        ax (matplotlib.axes.Axes, optional): Target axes.
+        title (str, optional): Plot title.
+        colorbar (bool): Whether to display the colorbar.
+
+    Returns:
+        matplotlib.image.AxesImage: Generated heatmap.
+    """
+    if ax is None:
+        _, ax = plt.subplots(figsize=(6, 6))
+
+    heatmap = ax.imshow(matrix, cmap="coolwarm", vmin=-1, vmax=1)
+
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+    if title is not None:
+        ax.set_title(title)
+
+    if colorbar:
+        ax.figure.colorbar(heatmap, ax=ax, label="Correlation")
+
+    return heatmap
+
+
+# ---------------------------------------------------------------------------
+# Simulation diagnostics
+# ---------------------------------------------------------------------------
 
 
 def plot_simulation_metric(
@@ -65,11 +184,7 @@ def plot_simulation_metric(
         ["mean", "std"]
     )
 
-    (line,) = ax.plot(
-        stats.index,
-        stats["mean"],
-        marker="o",
-    )
+    (line,) = ax.plot(stats.index, stats["mean"], marker="o")
 
     ax.fill_between(
         stats.index,
@@ -88,302 +203,60 @@ def plot_simulation_metric(
     return fig
 
 
-def plot_correlation_metric(
-    error_values,
-    parameter_name,
-    metric="rmse",
-):
-    """Plot a correlation reconstruction metric across parameter values.
-
-    Display the mean and standard deviation of the selected metric for each
-    normalization and correlation method.
-
-    Args:
-        error_values (pd.DataFrame): Correlation reconstruction metrics.
-        parameter_name (str): Experimental parameter displayed on the
-            x-axis.
-        metric (str): Correlation reconstruction metric to visualize.
-
-    Returns:
-        matplotlib.figure.Figure: Generated figure.
-    """
-    fig, ax = plt.subplots(figsize=(10, 5))
-
-    for (normalization, method), group in error_values.groupby(
-        ["normalization", "method"]
-    ):
-        stats = group.groupby(parameter_name)[metric].agg(["mean", "std"])
-
-        (line,) = ax.plot(
-            stats.index,
-            stats["mean"],
-            marker="o",
-            label=_method_label(normalization, method),
-        )
-
-        ax.fill_between(
-            stats.index,
-            stats["mean"] - stats["std"],
-            stats["mean"] + stats["std"],
-            color=line.get_color(),
-            alpha=0.15,
-        )
-
-    ax.set_xlabel(parameter_name)
-    ax.set_ylabel(metric.upper())
-    ax.set_title("Correlation reconstruction error")
-
-    if metric == "nrmse":
-        ax.axhline(
-            1, color="black", linestyle="--", label="Null correlation baseline"
-        )
-
-    ax.legend()
-    ax.grid(alpha=0.3)
-
-    fig.tight_layout()
-
-    return fig
+# ---------------------------------------------------------------------------
+# Network and community reconstruction plots
+# ---------------------------------------------------------------------------
 
 
-def plot_network_metric(
-    network_metrics,
-    parameter_name,
-    metric="f1",
-):
-    """Plot a network reconstruction metric across correlation thresholds.
-
-    Generate a separate figure for each experimental parameter value,
-    displaying the mean and standard deviation of the selected metric for
-    each normalization and correlation method.
-
-    Args:
-        network_metrics (pd.DataFrame): Network reconstruction metrics.
-        parameter_name (str): Experimental parameter used to separate the
-            figures.
-        metric (str): Network reconstruction metric to visualize.
-
-    Returns:
-        dict: Generated figures indexed by experimental parameter value.
-    """
-    figures = {}
-
-    for value in sorted(network_metrics[parameter_name].unique()):
-        fig, ax = plt.subplots(figsize=(10, 5))
-
-        data = network_metrics[network_metrics[parameter_name] == value]
-
-        for (normalization, method), group in data.groupby(
-            ["normalization", "method"]
-        ):
-            stats = group.groupby("threshold")[metric].agg(["mean", "std"])
-
-            (line,) = ax.plot(
-                stats.index,
-                stats["mean"],
-                label=_method_label(normalization, method),
-            )
-
-            ax.fill_between(
-                stats.index,
-                stats["mean"] - stats["std"],
-                stats["mean"] + stats["std"],
-                color=line.get_color(),
-                alpha=0.15,
-            )
-
-        ax.set_xlabel("Correlation threshold")
-        ax.set_ylabel(metric.upper())
-        ax.set_title(f"{parameter_name} = {value}")
-        ax.legend()
-        ax.grid(alpha=0.3)
-
-        fig.tight_layout()
-
-        figures[value] = fig
-
-    return figures
-
-
-def plot_network_metric_map(
-    network_metrics,
+def plot_metric_map(
+    data,
     parameter_name,
     metric="f1",
     normalization="CLR",
     method="Spearman",
+    algorithm=None,
 ):
-    """Plot a heatmap of a network reconstruction metric.
-
-    Display the mean reconstruction performance as a function of the
-    correlation threshold and experimental parameter for the selected
-    normalization and correlation method.
+    """Plot mean reconstruction performance across thresholds.
 
     Args:
-        network_metrics (pd.DataFrame): Network reconstruction metrics.
-        parameter_name (str): Experimental parameter displayed on the
-            y-axis.
-        metric (str): Network reconstruction metric to visualize.
-        normalization (str): Normalization method to visualize.
-        method (str): Correlation method to visualize.
+        data (pd.DataFrame): Network or community reconstruction metrics.
+        parameter_name (str): Experimental parameter on the y-axis.
+        metric (str): Reconstruction metric.
+        normalization (str): Normalization method.
+        method (str): Correlation estimator.
+        algorithm (str or None): Community algorithm, if applicable.
 
     Returns:
         matplotlib.figure.Figure: Generated figure.
     """
-    subset = network_metrics[
-        (network_metrics["normalization"] == normalization)
-        & (network_metrics["method"] == method)
+    subset = data[
+        (data["normalization"] == normalization) & (data["method"] == method)
     ]
 
-    heatmap_data = (
-        subset.groupby([parameter_name, "threshold"])[metric].mean().unstack()
-    )
+    if algorithm is not None:
+        subset = subset[subset["algorithm"] == algorithm]
+
+    heatmap_data = subset.groupby([parameter_name, "threshold"])[metric]
+    heatmap_data = heatmap_data.mean().unstack()
 
     fig, ax = plt.subplots(figsize=(12, 5))
 
-    sns.heatmap(
-        heatmap_data,
-        cmap="viridis",
-        vmin=0,
-        vmax=1,
-        cbar_kws={"label": metric.upper()},
-        xticklabels=[
-            f"{x:.2f}" if i % 5 == 0 else ""
-            for i, x in enumerate(heatmap_data.columns)
-        ],
-        ax=ax,
-    )
-
-    ax.tick_params(axis="x", labelrotation=0)
-    ax.set_xlabel("Correlation threshold")
-    ax.set_ylabel(parameter_name)
-    ax.set_title(
-        f"Network reconstruction - {_method_label(normalization, method)}"
-    )
-
-    fig.tight_layout()
-
-    return fig
-
-
-def plot_community_metric(
-    community_metrics,
-    parameter_name,
-    algorithm,
-    metric="ari",
-):
-    """Plot a community reconstruction metric across thresholds.
-
-    Generate a separate figure for each experimental parameter value using
-    the selected community detection algorithm. Display the mean and
-    standard deviation for each normalization and correlation method.
-
-    Args:
-        community_metrics (pd.DataFrame): Community reconstruction metrics.
-        parameter_name (str): Experimental parameter used to separate the
-            figures.
-        algorithm (str): Community detection algorithm to visualize.
-        metric (str): Community reconstruction metric to visualize.
-
-    Returns:
-        dict: Generated figures indexed by experimental parameter value.
-    """
-    figures = {}
-
-    for value in sorted(community_metrics[parameter_name].unique()):
-        fig, ax = plt.subplots(figsize=(10, 5))
-
-        data = community_metrics[
-            (community_metrics[parameter_name] == value)
-            & (community_metrics["algorithm"] == algorithm)
-        ]
-
-        for (normalization, method), group in data.groupby(
-            ["normalization", "method"]
-        ):
-            stats = group.groupby("threshold")[metric].agg(["mean", "std"])
-
-            (line,) = ax.plot(
-                stats.index,
-                stats["mean"],
-                label=_method_label(normalization, method),
-            )
-
-            ax.fill_between(
-                stats.index,
-                stats["mean"] - stats["std"],
-                stats["mean"] + stats["std"],
-                color=line.get_color(),
-                alpha=0.15,
-            )
-
-        ax.set_xlabel("Correlation threshold")
-        ax.set_ylabel(metric.upper())
-        ax.set_title(f"{algorithm} - {parameter_name} = {value}")
-
-        if metric == "nmi":
-            ax.set_ylim(0, 1.05)
-        elif metric == "ari":
-            ax.set_ylim(-1.05, 1.05)
-
-        ax.legend()
-        ax.grid(alpha=0.3)
-
-        fig.tight_layout()
-
-        figures[value] = fig
-
-    return figures
-
-
-def plot_community_metric_map(
-    community_metrics,
-    parameter_name,
-    algorithm,
-    metric="ari",
-    normalization="CLR",
-    method="Spearman",
-):
-    """Plot a heatmap of a community reconstruction metric.
-
-    Display the mean community reconstruction performance as a function of
-    the correlation threshold and experimental parameter.
-
-    Args:
-        community_metrics (pd.DataFrame): Community reconstruction metrics.
-        parameter_name (str): Experimental parameter displayed on the
-            y-axis.
-        algorithm (str): Community detection algorithm to visualize.
-        metric (str): Community reconstruction metric to visualize.
-        normalization (str): Normalization method to visualize.
-        method (str): Correlation method to visualize.
-
-    Returns:
-        matplotlib.figure.Figure: Generated figure.
-    """
-    subset = community_metrics[
-        (community_metrics["normalization"] == normalization)
-        & (community_metrics["method"] == method)
-        & (community_metrics["algorithm"] == algorithm)
-    ]
-
-    heatmap_data = (
-        subset.groupby([parameter_name, "threshold"])[metric].mean().unstack()
-    )
-
-    fig, ax = plt.subplots(figsize=(12, 5))
+    cmap = "viridis"
+    vmin = 0
+    vmax = 1
 
     if metric == "vi":
         cmap = "viridis_r"
-        vmin = 0
         vmax = None
     elif metric == "ari":
-        cmap = "viridis"
         vmin = -1
-        vmax = 1
-    else:
-        cmap = "viridis"
-        vmin = 0
-        vmax = 1
+
+    labels = []
+    for i, threshold in enumerate(heatmap_data.columns):
+        if i % 5 == 0:
+            labels.append(f"{threshold:.2f}")
+        else:
+            labels.append("")
 
     sns.heatmap(
         heatmap_data,
@@ -391,48 +264,22 @@ def plot_community_metric_map(
         vmin=vmin,
         vmax=vmax,
         cbar_kws={"label": metric.upper()},
-        xticklabels=[
-            f"{x:.2f}" if i % 5 == 0 else ""
-            for i, x in enumerate(heatmap_data.columns)
-        ],
+        xticklabels=labels,
         ax=ax,
     )
+
+    label = method_label(normalization, method)
+    if algorithm is None:
+        ax.set_title(f"Network reconstruction - {label}")
+    else:
+        ax.set_title(f"{algorithm} - {label}")
 
     ax.tick_params(axis="x", labelrotation=0)
     ax.set_xlabel("Correlation threshold")
     ax.set_ylabel(parameter_name)
-    ax.set_title(f"{algorithm} - {_method_label(normalization, method)}")
     fig.tight_layout()
 
     return fig
-
-
-def find_optimal_f1(network_metrics, parameter_name):
-    """Find the threshold maximizing the mean F1 score.
-
-    Args:
-        network_metrics (pd.DataFrame): Network reconstruction metrics.
-        parameter_name (str): Experimental parameter varied in the sweep.
-
-    Returns:
-        pd.DataFrame: Optimal F1 scores and corresponding thresholds.
-    """
-    group_columns = [parameter_name, "normalization", "method"]
-
-    summary = network_metrics.groupby(
-        group_columns + ["threshold"], as_index=False
-    ).agg(
-        f1=("f1", "mean"),
-        f1_std=("f1", "std"),
-        f1_baseline=("f1_baseline", "mean"),
-        f1_baseline_std=("f1_baseline", "std"),
-        delta_f1=("delta_f1", "mean"),
-        delta_f1_std=("delta_f1", "std"),
-    )
-
-    indices = summary.groupby(group_columns)["f1"].idxmax()
-
-    return summary.loc[indices].reset_index(drop=True)
 
 
 def plot_optimal_network_metric(
@@ -478,7 +325,7 @@ def plot_optimal_network_metric(
 
             # Plot the selected metric
             line = ax.plot(
-                x, y, marker="o", label=_method_label(normalization, method)
+                x, y, marker="o", label=method_label(normalization, method)
             )[0]
 
             # Plot the standard deviation
@@ -535,6 +382,144 @@ def plot_optimal_network_metric(
     return fig
 
 
+def plot_community_algorithms(
+    community_metrics,
+    normalization="CLR",
+    method="Pearson",
+    metric="ari",
+    ax=None,
+):
+    """Compare community detection algorithms across thresholds.
+
+    Args:
+        community_metrics (pd.DataFrame): Community reconstruction metrics.
+        normalization (str): Normalization method.
+        method (str): Correlation estimation method.
+        metric (str): Community reconstruction metric.
+        ax (matplotlib.axes.Axes, optional): Target axes.
+
+    Returns:
+        matplotlib.axes.Axes: Generated axes.
+    """
+    if ax is None:
+        _, ax = plt.subplots(figsize=(8, 5))
+
+    data = community_metrics[
+        (community_metrics["normalization"] == normalization)
+        & (community_metrics["method"] == method)
+    ]
+
+    sns.lineplot(
+        data=data,
+        x="threshold",
+        y=metric,
+        hue="algorithm",
+        errorbar="sd",
+        ax=ax,
+    )
+
+    ax.set_xlabel("Correlation threshold")
+    ax.set_ylabel(metric.upper())
+    ax.grid(alpha=0.3)
+
+    return ax
+
+
+# ---------------------------------------------------------------------------
+# Real data analysis plots
+# ---------------------------------------------------------------------------
+
+
+def plot_density_jaccard(
+    results_by_n_otu,
+    method="CLR - Pearson",
+    reference="SparCC",
+    ax=None,
+):
+    """Plot Jaccard similarity at equal network densities.
+
+    Args:
+        results_by_n_otu (dict): Analysis results by OTU subset.
+        method (str): Correlation estimator to compare.
+        reference (str): Reference estimator used for the stored Jaccard
+            results. Used only for the axis label.
+        ax (matplotlib.axes.Axes, optional): Target axes.
+
+    Returns:
+        matplotlib.axes.Axes: Generated axes.
+    """
+    if ax is None:
+        _, ax = plt.subplots(figsize=(7, 4.5))
+
+    for n_otu, result in results_by_n_otu.items():
+
+        curve = result["density_jaccard"]
+
+        curve = curve[curve["method"] == method].sort_values("density")
+
+        n_common = len(result["matrices"][method])
+
+        label = (
+            f"All OTUs ({n_common})" if n_otu == "all" else f"{n_common} OTUs"
+        )
+
+        ax.plot(curve["density"], curve["jaccard"], linewidth=2, label=label)
+
+    ax.xaxis.set_major_formatter(PercentFormatter(xmax=1))
+    ax.set_xlabel("Network density")
+    ax.set_ylabel(f"Jaccard similarity to {reference}")
+    ax.set_ylim(0, 1)
+    ax.legend(title="OTUs included", frameon=False)
+
+    return ax
+
+
+def plot_agreement_matrix(
+    matrix,
+    ax=None,
+    xticklabels=True,
+    yticklabels=True,
+    colorbar=True,
+    annot=False,
+):
+    """Plot a pairwise agreement matrix between correlation estimators.
+
+    Args:
+        matrix (pd.DataFrame): Pairwise agreement matrix.
+        ax (matplotlib.axes.Axes, optional): Target axes.
+        xticklabels (bool): Whether to display x-axis labels.
+        yticklabels (bool): Whether to display y-axis labels.
+        colorbar (bool): Whether to display the colorbar.
+        annot (bool): Whether to annotate matrix values.
+
+    Returns:
+        matplotlib.axes.Axes: Generated heatmap.
+    """
+    if ax is None:
+        _, ax = plt.subplots(figsize=(7, 6))
+
+    sns.heatmap(
+        matrix,
+        cmap="viridis",
+        vmin=0,
+        vmax=1,
+        square=True,
+        xticklabels=xticklabels,
+        yticklabels=yticklabels,
+        cbar=colorbar,
+        annot=annot,
+        fmt=".2f",
+        ax=ax,
+    )
+
+    return ax
+
+
+# ---------------------------------------------------------------------------
+# Experiment plotting pipeline
+# ---------------------------------------------------------------------------
+
+
 def plot_experiment(results, parameter_name, figures_path, dpi=100):
     """Generate and save experiment reconstruction figures.
 
@@ -543,27 +528,21 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
         parameter_name (str): Experimental parameter varied in the sweep.
         figures_path (Path): Directory where figures are saved.
         dpi (int): Resolution of the saved figures in dots per inch.
-            Defaults to 300.
+            Defaults to 100.
     """
-    # Extract experimental parameters
     simulation_metrics = results["simulation_metrics"]
 
-    # Because community_blocks is a list and not a parameter,
-    # I have to change the parameter name to extract the data correctly
     if parameter_name == "community_blocks":
         parameter_name = "n_otu"
 
-    parameters = simulation_metrics[["simulation_id", parameter_name]]
+    error_values = merge_sweep_metrics(results, "error_values", parameter_name)
 
-    # Merge daataframe of different simulations
-    error_values = results["error_values"].merge(
-        parameters, on="simulation_id"
+    network_metrics = merge_sweep_metrics(
+        results, "network_metrics", parameter_name
     )
-    network_metrics = results["network_metrics"].merge(
-        parameters, on="simulation_id"
-    )
-    community_metrics = results["community_metrics"].merge(
-        parameters, on="simulation_id"
+
+    community_metrics = merge_sweep_metrics(
+        results, "community_metrics", parameter_name
     )
 
     # Create output directories
@@ -604,31 +583,43 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
     for metric in tqdm(
         ["rmse", "mae", "bias", "nrmse"], desc="Reconstruction plots"
     ):
-        fig = plot_correlation_metric(
-            error_values, parameter_name, metric=metric
-        )
+        fig, ax = plt.subplots(figsize=(10, 5))
+        plot_metric_by_method(error_values, parameter_name, metric, ax=ax)
+        ax.set_title("Correlation reconstruction error")
 
-        fig.savefig(correlation_path / f"{metric}.png", dpi=300)
+        if metric == "nrmse":
+            ax.axhline(
+                1,
+                color="black",
+                linestyle="--",
+                label="Null correlation baseline",
+            )
+            ax.legend()
+
+        fig.tight_layout()
+
+        fig.savefig(correlation_path / f"{metric}.png", dpi=dpi)
         plt.close(fig)
 
     # Network reconstruction
     for metric in tqdm(
         ["f1", "precision", "recall", "jaccard"], desc="Network plots"
     ):
-        figures = plot_network_metric(
-            network_metrics, parameter_name, metric=metric
-        )
+        for value in sorted(network_metrics[parameter_name].unique()):
+            data = network_metrics[network_metrics[parameter_name] == value]
+            fig, ax = plt.subplots(figsize=(10, 5))
+            plot_metric_by_method(data, "threshold", metric, ax=ax)
+            ax.set_xlabel("Correlation threshold")
+            ax.set_title(f"{parameter_name} = {value}")
+            fig.tight_layout()
 
-        for value, fig in figures.items():
             fig.savefig(
                 network_path / f"{metric}_{value}.png",
                 dpi=dpi,
             )
             plt.close(fig)
 
-        fig = plot_network_metric_map(
-            network_metrics, parameter_name, metric=metric
-        )
+        fig = plot_metric_map(network_metrics, parameter_name, metric=metric)
 
         fig.savefig(network_path / f"{metric}_map.png", dpi=dpi)
         plt.close(fig)
@@ -660,18 +651,28 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
         algorithm_path.mkdir(exist_ok=True)
 
         for metric in ["ari", "nmi", "vi"]:
-            figures = plot_community_metric(
-                community_metrics,
-                parameter_name,
-                algorithm=algorithm,
-                metric=metric,
-            )
+            algorithm_data = community_metrics[
+                community_metrics["algorithm"] == algorithm
+            ]
 
-            for value, fig in figures.items():
+            for value in sorted(algorithm_data[parameter_name].unique()):
+                data = algorithm_data[algorithm_data[parameter_name] == value]
+                fig, ax = plt.subplots(figsize=(10, 5))
+                plot_metric_by_method(data, "threshold", metric, ax=ax)
+                ax.set_xlabel("Correlation threshold")
+                ax.set_title(f"{algorithm} - {parameter_name} = {value}")
+
+                if metric == "nmi":
+                    ax.set_ylim(0, 1.05)
+                elif metric == "ari":
+                    ax.set_ylim(-1.05, 1.05)
+
+                fig.tight_layout()
+
                 fig.savefig(algorithm_path / f"{metric}_{value}.png", dpi=dpi)
                 plt.close(fig)
 
-            fig = plot_community_metric_map(
+            fig = plot_metric_map(
                 community_metrics,
                 parameter_name,
                 algorithm=algorithm,
@@ -680,82 +681,3 @@ def plot_experiment(results, parameter_name, figures_path, dpi=100):
 
             fig.savefig(algorithm_path / f"{metric}_map.png", dpi=dpi)
             plt.close(fig)
-
-
-def plot_nrmse_sweeps(sample_results, depth_results):
-    """Compare NRMSE across sample counts and sequencing depths.
-
-    Both panels use a logarithmic x-axis and share a linear y-axis. Lines
-    show the mean across replicates; bands show one standard deviation.
-
-    Args:
-        sample_results (dict): Concatenated results from the n_sample sweep.
-        depth_results (dict): Concatenated results from the sequencing_depth
-            sweep.
-
-    Returns:
-        matplotlib.figure.Figure: Two-panel NRMSE comparison.
-    """
-    sweeps = [
-        (sample_results, "n_sample", "A. Number of samples"),
-        (depth_results, "sequencing_depth", "B. Mean sequencing depth"),
-    ]
-    method_columns = ["normalization", "method"]
-    methods = sorted(
-        {
-            (normalization, method)
-            for results, _, _ in sweeps
-            for normalization, method in results["error_values"][
-                method_columns
-            ].itertuples(index=False, name=None)
-        }
-    )
-    colors = dict(
-        zip(methods, sns.color_palette("tab10", len(methods)), strict=True)
-    )
-
-    fig, axes = plt.subplots(1, 2, figsize=(11, 5), sharey=True)
-    legend_handles = {}
-
-    for ax, (results, parameter, xlabel) in zip(axes, sweeps, strict=True):
-        values = results["simulation_metrics"][["simulation_id", parameter]]
-        errors = results["error_values"].merge(
-            values, on="simulation_id", validate="many_to_one"
-        )
-
-        if errors.empty or not errors[parameter].gt(0).all():
-            raise ValueError(f"{parameter} must contain positive values.")
-
-        for key, group in errors.groupby(method_columns):
-            stats = group.groupby(parameter)["nrmse"].agg(["mean", "std"])
-            x = stats.index.to_numpy(dtype=float)
-            mean = stats["mean"].to_numpy()
-            std = stats["std"].to_numpy()
-
-            normalization, method = key
-            label = _method_label(normalization, method)
-            (line,) = ax.plot(
-                x, mean, marker="o", color=colors[key], label=label
-            )
-            ax.fill_between(
-                x, mean - std, mean + std, color=colors[key], alpha=0.15
-            )
-            legend_handles.setdefault(label, line)
-
-        baseline = ax.axhline(1, color="black", linestyle="--", linewidth=1)
-        ax.set_xlabel(xlabel)
-        ax.set_xscale("log")
-        ax.grid(alpha=0.25)
-
-    axes[0].set_ylabel("NRMSE")
-    legend_handles["Zero-correlation baseline"] = baseline
-    fig.legend(
-        handles=list(legend_handles.values()),
-        labels=list(legend_handles),
-        loc="lower center",
-        ncol=4,
-        fontsize=8,
-        frameon=False,
-    )
-    fig.tight_layout(rect=(0, 0.15, 1, 0.95))
-    return fig
