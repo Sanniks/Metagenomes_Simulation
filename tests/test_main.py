@@ -155,7 +155,7 @@ def test_run_sweeps(tmp_path, config):
             for iteration in range(config["n_iterations"]):
                 simulation_id = index * config["n_iterations"] + iteration
 
-                result = storage.get(f"simulation_{simulation_id}")
+                result = storage.load_key(f"simulation_{simulation_id}")
 
                 assert result["parameters"][name] == value
 
@@ -183,7 +183,7 @@ def test_run_sweeps_force(tmp_path, config):
     old_path = next(topic_path.iterdir())
     old_storage = Storage.from_path(old_path)
 
-    old_result = old_storage.get("simulation_0")
+    old_result = old_storage.load_key("simulation_0")
 
     run_sweeps(
         config,
@@ -201,10 +201,10 @@ def test_run_sweeps_force(tmp_path, config):
 
     new_storage = Storage.from_path(new_path)
 
-    assert old_storage.has("simulation_0")
-    assert new_storage.has("simulation_0")
+    assert old_storage.exists("simulation_0")
+    assert new_storage.exists("simulation_0")
 
-    assert old_storage.get("simulation_0")["parameters"] == (
+    assert old_storage.load_key("simulation_0")["parameters"] == (
         old_result["parameters"]
     )
 
