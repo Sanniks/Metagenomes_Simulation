@@ -215,7 +215,7 @@ class Storage:
 
         self._save_metadata()
 
-    def get(self, key):
+    def load_key(self, key):
         """Load a previously stored result.
 
         Args:
@@ -232,7 +232,7 @@ class Storage:
         with open(path, "rb") as f:
             return pickle.load(f)
 
-    def has(self, key):
+    def exists(self, key):
         """Check whether a result is stored in the current checkpoint.
 
         Args:
@@ -265,7 +265,7 @@ class Storage:
 
         return keys
 
-    def load(self):
+    def load_all(self):
         """Load all results and metadata from the current checkpoint.
 
         Returns:
@@ -275,37 +275,12 @@ class Storage:
         data = {}
 
         for key in self.keys():
-            data[key] = self.get(key)
+            data[key] = self.load_key(key)
 
         return {
             "metadata": self.metadata,
             "data": data,
         }
-
-    def get_or_compute(self, key, compute):
-        """Retrieve a cached result or compute and store it.
-
-        The callable is executed only if no result with the requested key
-        exists in the current checkpoint.
-
-        Args:
-            key (str): Identifier of the result.
-            compute (Callable): Function accepting no arguments and
-                returning a pickle-serializable result.
-
-        Returns:
-            object: Previously stored or newly computed result.
-        """
-        if self.has(key):
-            print(f"[cached] {key}")
-            return self.get(key)
-
-        print(f"[compute] {key}")
-
-        result = compute()
-        self.save(key, result)
-
-        return result
 
     @classmethod
     def from_path(cls, path):

@@ -9,6 +9,7 @@ from pathos.multiprocessing import ProcessingPool as Pool
 from tqdm.auto import tqdm
 
 from metagenomes_simulation.network import network_density
+from metagenomes_simulation.storage import Storage
 
 multiprocess.set_start_method("spawn", force=True)
 
@@ -115,6 +116,18 @@ def concatenate_results(results):
     }
 
 
+def load_sweep(path):
+    """Load and concatenate simulation results from a checkpoint."""
+    checkpoint = Storage.from_path(path)
+    data = checkpoint.load_all()["data"]
+
+    results = []
+    for i in range(len(data)):
+        results.append(data[f"simulation_{i}"])
+
+    return concatenate_results(results)
+
+
 def compute_ground_truth_diagnostics(
     correlation_ground_truth,
     ground_truth_network,
@@ -159,6 +172,7 @@ def run_simulation(parameters):
     from metagenomes_simulation.pipeline import simulate_metagenomes_pipeline
 
     results = simulate_metagenomes_pipeline(**parameters)
+    depths = results["otus_raw_counts"].sum(axis=1)
 
     # Compute ground-truth diagnostics
     ground_truth_diagnostics = compute_ground_truth_diagnostics(
@@ -177,6 +191,9 @@ def run_simulation(parameters):
             "n_eff_ground_truth_std": np.std(results["n_eff_ground_truth"]),
             "n_eff_observed_mean": np.mean(results["n_eff_observed"]),
             "n_eff_observed_std": np.std(results["n_eff_observed"]),
+            "sequencing_depth_mean": depths.mean(),
+            "sequencing_depth_std": depths.std(),
+            "sequencing_depth_cv": depths.std() / depths.mean(),
             "sparcc_fallback_count": results["sparcc_fallback_count"],
             "sparcc_n_iter": results["sparcc_n_iter"],
             **ground_truth_diagnostics,
@@ -252,8 +269,8 @@ def run_parameter_sweep(
     for index, parameters in enumerate(configurations):
         key = f"simulation_{index}"
 
-        if storage is not None and storage.has(key):
-            results[index] = storage.get(key)
+        if storage is not None and storage.exists(key):
+            results[index] = storage.load_key(key)
         else:
             pending.append((index, parameters))
 
